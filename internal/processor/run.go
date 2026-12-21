@@ -17,10 +17,12 @@ import (
 )
 
 const (
-	extPDF       = ".pdf"
-	extXML       = ".xml"
-	extZIP       = ".zip"
-	maxInputSize = 64 << 20 // 单个输入文件上限 64MB
+	extPDF        = ".pdf"
+	extXML        = ".xml"
+	extZIP        = ".zip"
+	maxInputSize  = 64 << 20 // 单个输入文件上限 64MB
+	maxZipDepth   = 5        // 嵌套 ZIP 最大深度
+	maxZipEntries = 2000     // 单个 ZIP 最多处理的条目数
 )
 
 // Run 扫描 InputDir，把受支持的票据统一命名后写入 OutputDir。
@@ -215,8 +217,8 @@ func (r *runner) buildOutputName(rec invoice.Record, ext string) (string, string
 		if err != nil {
 			return "", "", err
 		}
-		dep := SanitizeFileNamePart(rec.Departure)
-		dst := SanitizeFileNamePart(rec.Destination)
+		dep := TruncateRunes(SanitizeFileNamePart(rec.Departure), 24)
+		dst := TruncateRunes(SanitizeFileNamePart(rec.Destination), 24)
 		if dep == "" || dst == "" {
 			return "", "", errors.New("站点为空")
 		}
@@ -280,14 +282,22 @@ func (r *runner) processZipFile(path string) error {
 	if err != nil {
 		return fmt.Errorf("解析 ZIP 失败: %w", err)
 	}
-	return r.processZipReader(path, zr)
+	return r.processZipReader(path, zr, 0)
 }
 
-func (r *runner) processZipReader(ctxPath string, zr *zip.Reader) error {
+func (r *runner) processZipReader(ctxPath string, zr *zip.Reader, depth int) error {
+	if depth > maxZipDepth {
+		return fmt.Errorf("ZIP 嵌套超过 %d 层", maxZipDepth)
+	}
+	count := 0
 	for _, entry := range zr.File {
 		if entry.FileInfo().IsDir() {
 			continue
 		}
+		if count >= maxZipEntries {
+			return fmt.Errorf("ZIP 条目数超过上限 %d，剩余条目未处理", maxZipEntries)
+		}
+		count++
 		ext := strings.ToLower(filepath.Ext(entry.Name))
 		switch ext {
 		case extPDF, extXML:
@@ -298,7 +308,7 @@ func (r *runner) processZipReader(ctxPath string, zr *zip.Reader) error {
 			}
 			r.processBytes(fmt.Sprintf("%s!%s", ctxPath, entry.Name), data, ext)
 		case extZIP:
-			if err := r.processZipZipEntry(ctxPath, entry); err != nil {
+			if err := r.processZipZipEntry(ctxPath, entry, depth); err != nil {
 				r.fail(fmt.Sprintf("%s!%s", ctxPath, entry.Name), err)
 			}
 		}
@@ -315,10 +325,21 @@ func readZipEntry(entry *zip.File) ([]byte, error) {
 		return nil, fmt.Errorf("打开 ZIP 内文件失败: %w", err)
 	}
 	defer rc.Close()
-	return io.ReadAll(rc)
+	// 不信任 ZIP 头里的 UncompressedSize64：按实际读取量限流。
+	data, err := io.ReadAll(io.LimitReader(rc, maxInputSize+1))
+	if err != nil {
+		return nil, fmt.Errorf("读取 ZIP 内文件失败: %w", err)
+	}
+	if len(data) > maxInputSize {
+		return nil, fmt.Errorf("ZIP 内文件解压后超过上限 %d 字节", maxInputSize)
+	}
+	return data, nil
 }
 
-func (r *runner) processZipZipEntry(ctxPath string, entry *zip.File) error {
+func (r *runner) processZipZipEntry(ctxPath string, entry *zip.File, depth int) error {
+	if depth+1 > maxZipDepth {
+		return fmt.Errorf("ZIP 嵌套超过 %d 层", maxZipDepth)
+	}
 	b, err := readZipEntry(entry)
 	if err != nil {
 		return err
@@ -328,5 +349,5 @@ func (r *runner) processZipZipEntry(ctxPath string, entry *zip.File) error {
 		return fmt.Errorf("解析内层 ZIP 失败: %w", err)
 	}
 	nextCtx := fmt.Sprintf("%s!%s", ctxPath, entry.Name)
-	return r.processZipReader(nextCtx, nested)
+	return r.processZipReader(nextCtx, nested, depth+1)
 }

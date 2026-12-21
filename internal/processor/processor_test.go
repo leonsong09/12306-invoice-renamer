@@ -313,3 +313,67 @@ func writeNestedZipWithPDF(zipPath string, innerZipName string, pdfName string, 
 	}
 	return outFile.Close()
 }
+
+func TestNormalizeDateVariants(t *testing.T) {
+	cases := map[string]string{
+		"2026-02-22":                    "2026-02-22",
+		"2026/2/2":                      "2026-02-02",
+		"20260222":                      "2026-02-22",
+		"2026-02-22 14:30:25":           "2026-02-22",
+		"2026-02-22T14:30:25":           "2026-02-22",
+		"2026-02-22 14:30":              "2026-02-22",
+		"2026年2月22日":                    "2026-02-22",
+		"2026年02月22日 14:30:25":          "2026-02-22",
+		"2026-02-22 14:30:25.123+08:00": "2026-02-22",
+	}
+	for in, want := range cases {
+		got, err := NormalizeDate(in)
+		if err != nil || got != want {
+			t.Fatalf("NormalizeDate(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	if _, err := NormalizeDate("not-a-date"); err == nil {
+		t.Fatal("expected error for garbage date")
+	}
+}
+
+func TestIsChildDirRootDrive(t *testing.T) {
+	if !isChildDir(`D:\input`, `D:\`) {
+		t.Fatal("D:\\input should be child of D:\\")
+	}
+	if isChildDir(`D:\`, `D:\`) {
+		t.Fatal("same dir is not child")
+	}
+	if isChildDir(`E:\input`, `D:\`) {
+		t.Fatal("other drive is not child")
+	}
+}
+
+func TestSanitizeFileNamePartStripsControlChars(t *testing.T) {
+	got := SanitizeFileNamePart("a\x00b\nc")
+	if got != "ab c" {
+		t.Fatalf("got %q", got)
+	}
+	if TruncateRunes("一二三四五六七八九十", 4) != "一二三四" {
+		t.Fatalf("TruncateRunes failed: %q", TruncateRunes("一二三四五六七八九十", 4))
+	}
+}
+
+func TestRun_EInvoiceIssueTimeWithClock(t *testing.T) {
+	inDir := t.TempDir()
+	outDir := t.TempDir()
+	xml := `<?xml version="1.0" encoding="UTF-8"?><EInvoice><EInvoiceData><SellerInformation><Name>测试酒店</Name></SellerInformation><BasicInformation><TotalTax-includedAmount>88.00</TotalTax-includedAmount><InvoiceNumber>26112000000000000001</InvoiceNumber><IssueTime>2026-02-22 14:30:25</IssueTime></BasicInformation></EInvoiceData></EInvoice>`
+	writeFile(t, filepath.Join(inDir, "inv.xml"), []byte(xml))
+	logs := newLogCollector()
+	sum, err := Run(Config{InputDir: inDir, OutputDir: outDir, DateField: invoice.DateFieldTravel}, logs.Add)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Succeeded != 1 {
+		t.Fatalf("sum=%+v logs=%v", sum, logs.lines)
+	}
+	outPath := filepath.Join(outDir, "2026-02-22-数电票-测试酒店-88.00元.xml")
+	if _, err := os.Stat(outPath); err != nil {
+		t.Fatalf("expected %s: %v (logs=%v)", outPath, err, logs.lines)
+	}
+}

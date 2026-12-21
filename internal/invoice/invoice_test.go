@@ -159,3 +159,14 @@ func TestParseErrors(t *testing.T) {
 		t.Fatalf("unsupported doc: got %v", err)
 	}
 }
+
+func TestParseBytes_DidiCommaAmount(t *testing.T) {
+	lines := []string{"滴滴出行-电子行程单", "行程起止日期：2026-02-20 至 2026-02-22", "共 12 笔行程，合计 1,234.50 元"}
+	rec, err := ParseBytes(".pdf", testpdf.SimpleTextPDF(lines))
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if rec.Kind != KindDidiTrip || rec.Amount != "1234.50" || rec.Date != "2026-02-20" {
+		t.Fatalf("unexpected record: %+v", rec)
+	}
+}

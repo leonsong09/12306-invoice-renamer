@@ -228,3 +228,45 @@ func ScannedPDF() []byte {
 	b.setStream(4, "", []byte("0 0 100 100 re f\n"), true)
 	return b.render(1)
 }
+
+func contentLines(ct *cidTable, lines []string) string {
+	var sb strings.Builder
+	for i, ln := range lines {
+		fmt.Fprintf(&sb, "BT /F1 12 Tf 1 0 0 1 50 %d Tm <%s> Tj ET\n", 760-i*22, ct.encodeLine(ln))
+	}
+	return sb.String()
+}
+
+// MultiContentTextPDF 生成 /Contents 为间接引用数组（[5 0 R 10 0 R]）的单页 PDF。
+func MultiContentTextPDF(lines []string) []byte {
+	b := newBuilder()
+	ct := buildCID(lines)
+	mid := len(lines) / 2
+	var c1, c2 string
+	c1 = contentLines(ct, lines[:mid])
+	c2 = contentLines(ct, lines[mid:])
+	b.setStr(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	b.setStr(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+	b.setStr(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents [5 0 R 10 0 R] >>")
+	b.setStr(4, "<< /Type /Font /Subtype /Type0 /BaseFont /TestCID /Encoding /Identity-H /ToUnicode 7 0 R >>")
+	b.setStream(5, "", []byte(c1), true)
+	b.setStream(7, "", toUnicodeCMap(ct), true)
+	b.setStream(10, "", []byte(c2), true)
+	return b.render(1)
+}
+
+// TwoPageTextPDF 生成两页 PDF（/Kids [3 0 R 10 0 R]），每页独立内容流，共用一个字体。
+func TwoPageTextPDF(p1 []string, p2 []string) []byte {
+	b := newBuilder()
+	all := append(append([]string{}, p1...), p2...)
+	ct := buildCID(all)
+	b.setStr(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	b.setStr(2, "<< /Type /Pages /Kids [3 0 R 10 0 R] /Count 2 >>")
+	b.setStr(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
+	b.setStr(4, "<< /Type /Font /Subtype /Type0 /BaseFont /TestCID /Encoding /Identity-H /ToUnicode 7 0 R >>")
+	b.setStream(5, "", []byte(contentLines(ct, p1)), true)
+	b.setStream(7, "", toUnicodeCMap(ct), true)
+	b.setStr(10, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 11 0 R >>")
+	b.setStream(11, "", []byte(contentLines(ct, p2)), true)
+	return b.render(1)
+}

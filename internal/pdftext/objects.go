@@ -193,11 +193,17 @@ func (s *Store) parseObjectBody(num, gen, bodyStart, abs int) *Obj {
 	o.Dict = bytes.TrimSpace(s.data[bodyStart:streamIdx])
 	o.HasStream = true
 
-	dataStart := skipSpaces(s.data, streamIdx+len("stream"))
-	if dataStart < len(s.data) && s.data[dataStart] == '\r' {
+	// "stream" 关键字后按规范只跳过水平空白与一个 EOL，避免吞掉正文开头的空白/0x00 字节。
+	dataStart := streamIdx + len("stream")
+	for dataStart < len(s.data) && (s.data[dataStart] == ' ' || s.data[dataStart] == '\t') {
 		dataStart++
 	}
-	if dataStart < len(s.data) && s.data[dataStart] == '\n' {
+	if dataStart < len(s.data) && s.data[dataStart] == '\r' {
+		dataStart++
+		if dataStart < len(s.data) && s.data[dataStart] == '\n' {
+			dataStart++
+		}
+	} else if dataStart < len(s.data) && s.data[dataStart] == '\n' {
 		dataStart++
 	}
 
@@ -532,24 +538,20 @@ func nameOfValue(v []byte) string {
 }
 
 func parseRefInt(v []byte) (int, bool) {
+	// 只解析直接整数；间接引用 "N G R"（如 /Length 12 0 R）由调用方回退处理，
+	// 不能把对象号 N 误当成数值。
 	if len(v) == 0 || v[0] == '[' || v[0] == '<' || v[0] == '/' {
 		return 0, false
 	}
 	f := strings.Fields(string(v))
-	if len(f) == 1 {
-		n, err := strconv.Atoi(f[0])
-		if err == nil {
-			return n, true
-		}
+	if len(f) != 1 {
 		return 0, false
 	}
-	if len(f) == 3 && f[2] == "R" {
-		n, err := strconv.Atoi(f[0])
-		if err == nil {
-			return n, true
-		}
+	n, err := strconv.Atoi(f[0])
+	if err != nil {
+		return 0, false
 	}
-	return 0, false
+	return n, true
 }
 
 // parseRef 解析 "N G R" 形式的间接引用，返回对象号。
@@ -576,16 +578,14 @@ func parseRefs(v []byte) []int {
 		}
 		toks := splitTopLevel(inner)
 		var out []int
-		i := 0
-		for i+2 < len(toks) {
-			if string(toks[i+2]) == "R" {
-				if n, err := strconv.Atoi(string(toks[i])); err == nil {
-					out = append(out, n)
-				}
-				i += 3
+		for _, tok := range toks {
+			if n, ok := parseRef(tok); ok {
+				out = append(out, n)
 				continue
 			}
-			i++
+			if n, ok := parseRefInt(tok); ok {
+				out = append(out, n)
+			}
 		}
 		return out
 	}
@@ -705,22 +705,30 @@ func keyFilterNames(dict []byte) []string {
 	return nil
 }
 
+const maxDecompressedStream = 64 << 20 // 单个流解压上限 64MB，防 Flate 炸弹
+
 func inflateBytes(data []byte) ([]byte, error) {
 	if len(data) == 0 {
 		return nil, errors.New("空 stream")
 	}
 	if r, err := zlib.NewReader(bytes.NewReader(data)); err == nil {
-		out, err2 := io.ReadAll(r)
+		out, err2 := io.ReadAll(io.LimitReader(r, maxDecompressedStream+1))
 		_ = r.Close()
 		if err2 == nil {
+			if len(out) > maxDecompressedStream {
+				return nil, errors.New("FlateDecode 解压后超过上限")
+			}
 			return out, nil
 		}
 	}
 	fr := flate.NewReader(bytes.NewReader(data))
-	out, err := io.ReadAll(fr)
+	out, err := io.ReadAll(io.LimitReader(fr, maxDecompressedStream+1))
 	_ = fr.Close()
 	if err != nil {
 		return nil, errors.New("FlateDecode 解压失败")
+	}
+	if len(out) > maxDecompressedStream {
+		return nil, errors.New("FlateDecode 解压后超过上限")
 	}
 	return out, nil
 }
@@ -816,9 +824,13 @@ func applyPredictor(dict []byte, data []byte) []byte {
 	if cols <= 0 {
 		cols = 1
 	}
+	// 先校验参数再相乘/分配，防畸形 /Columns 导致 OOM 或整数溢出。
+	if colors < 1 || colors > 32 || bpc < 1 || bpc > 16 || cols < 1 || cols > 65536 {
+		return data
+	}
 	bpp := (colors*bpc + 7) / 8
 	rowLen := (colors*bpc*cols + 7) / 8
-	if rowLen <= 0 || bpp <= 0 {
+	if rowLen <= 0 || bpp <= 0 || rowLen > 1<<20 || rowLen > len(data) {
 		return data
 	}
 

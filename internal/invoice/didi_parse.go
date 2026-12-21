@@ -15,10 +15,10 @@ var (
 	reAnyDate = regexp.MustCompile(`(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?`)
 
 	reAmountCandidates = []*regexp.Regexp{
-		regexp.MustCompile(`(?:合计金额|金额合计|行程总金额|总计金额|总金额)\s*[:：]?\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)`),
-		regexp.MustCompile(`(?:合计|总计)\s*[:：]?\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*元`),
-		regexp.MustCompile(`(?:合计|总计)\s*[:：]\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)`),
-		regexp.MustCompile(`共\s*\d+\s*笔[^0-9¥￥]{0,12}[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*元`),
+		regexp.MustCompile(`(?:合计金额|金额合计|行程总金额|总计金额|总金额)\s*[:：]?\s*[¥￥]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)`),
+		regexp.MustCompile(`(?:合计|总计)\s*[:：]?\s*[¥￥]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*元`),
+		regexp.MustCompile(`(?:合计|总计)\s*[:：]\s*[¥￥]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)`),
+		regexp.MustCompile(`共\s*\d+\s*笔[^0-9¥￥]{0,12}[¥￥]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*元`),
 	}
 	reTripCount = regexp.MustCompile(`共\s*(\d+)\s*笔`)
 )
@@ -119,7 +119,7 @@ func findDidiAmount(lines []string) string {
 		}
 	}
 	// 兜底：「金额：xx」这类泛化标签
-	reLoose := regexp.MustCompile(`金额\s*[:：]?\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)`)
+	reLoose := regexp.MustCompile(`金额\s*[:：]?\s*[¥￥]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)`)
 	for _, w := range windows {
 		if m := reLoose.FindStringSubmatch(w); len(m) == 2 {
 			if a := normalizeAmount(m[1]); a != "" {

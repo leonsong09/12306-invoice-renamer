@@ -83,3 +83,44 @@ func TestExtractEmbeddedFiles_Uncompressed(t *testing.T) {
 		t.Fatalf("unexpected embedded files: %q", files)
 	}
 }
+
+func TestExtractLines_MultiContent(t *testing.T) {
+	got, err := ExtractLines(testpdf.MultiContentTextPDF(sampleLines))
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	assertContainsAll(t, got, sampleLines)
+}
+
+func TestExtractLines_TwoPages(t *testing.T) {
+	p1 := []string{"第一页 火车票", "2026-02-24"}
+	p2 := []string{"第二页 行程单", "合计金额：86.40元"}
+	got, err := ExtractLines(testpdf.TwoPageTextPDF(p1, p2))
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	assertContainsAll(t, got, append(p1, p2...))
+}
+
+func TestParseCMap_HugeRangeRejected(t *testing.T) {
+	cm := parseCMap([]byte("3 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n1 beginbfrange\n<0000> <FFFFFFFF> <0041>\nendbfrange\n"))
+	if len(cm.m) != 0 {
+		t.Fatalf("huge bfrange should be rejected, got %d entries", len(cm.m))
+	}
+}
+
+func TestExtractLines_MalformedNoPanic(t *testing.T) {
+	full := testpdf.SimpleTextPDF(sampleLines)
+	cases := [][]byte{
+		nil,
+		{},
+		[]byte("%PDF-1.5"),
+		[]byte("%PDF-1.5\n1 0 obj\n<< /Type /Page >>\nendobj\n"),
+		full[:len(full)/2],
+		[]byte("%PDF-1.5\nstream\n\nendstream\n%%EOF"),
+	}
+	for i, c := range cases {
+		_, _ = ExtractLines(c)
+		_ = i
+	}
+}

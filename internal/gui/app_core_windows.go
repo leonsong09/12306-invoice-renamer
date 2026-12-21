@@ -37,6 +37,7 @@ type app struct {
 	startInputDir    string
 	startOutputDir   string
 	startGroupByKind bool
+	startDateField   string
 	settingsPath     string
 	firstRun         bool
 
@@ -71,6 +72,7 @@ func newApp(paths startPaths) *app {
 		startInputDir:    paths.inputDir,
 		startOutputDir:   paths.outputDir,
 		startGroupByKind: paths.groupByKind,
+		startDateField:   paths.dateField,
 		settingsPath:     paths.settingsPath,
 		firstRun:         paths.firstRun,
 	}

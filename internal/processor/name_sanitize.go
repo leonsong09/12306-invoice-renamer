@@ -21,6 +21,13 @@ func SanitizeFileNamePart(input string) string {
 	s = strings.ReplaceAll(s, "\r", " ")
 	s = strings.ReplaceAll(s, "\n", " ")
 	s = strings.ReplaceAll(s, "\t", " ")
+	// 去掉其余控制字符（含 0x00-0x1F / 0x7F），避免生成非法/难处理的文件名。
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
 	for _, ch := range windowsInvalidFileNameChars {
 		s = strings.ReplaceAll(s, ch, replaceChar)
 	}

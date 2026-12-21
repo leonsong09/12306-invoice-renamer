@@ -40,11 +40,15 @@ func sameDir(a string, b string) bool {
 }
 
 func isChildDir(child string, parent string) bool {
-	c := strings.ToLower(filepath.Clean(child))
-	p := strings.ToLower(filepath.Clean(parent))
-	if c == p {
+	c := filepath.Clean(child)
+	p := filepath.Clean(parent)
+	if strings.EqualFold(c, p) {
 		return false
 	}
 	sep := string(filepath.Separator)
-	return strings.HasPrefix(c, p+sep)
+	// 根目录（如 "D:\"）本身已以分隔符结尾，避免拼出 "D:\\"
+	if !strings.HasSuffix(p, sep) {
+		p += sep
+	}
+	return strings.HasPrefix(strings.ToLower(c), strings.ToLower(p))
 }

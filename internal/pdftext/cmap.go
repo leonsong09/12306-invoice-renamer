@@ -98,21 +98,24 @@ func parseBfRange(section string, c *cmap) {
 		if c.codeLen == 0 {
 			c.codeLen = hexDigitsLen(ln)
 		}
+		if hi-lo > 65535 {
+			continue // 拒绝异常跨度，防 OOM / uint32 回绕死循环
+		}
 		if dst.array != nil {
-			for code := lo; code <= hi && int(code-lo) < len(dst.array); code++ {
-				c.m[code] = dst.array[code-lo]
+			for code := uint64(lo); code <= uint64(hi) && int(code-uint64(lo)) < len(dst.array); code++ {
+				c.m[uint32(code)] = dst.array[code-uint64(lo)]
 			}
 		} else {
 			// 起始码 + offset
 			base := []rune(dst.single)
-			for code := lo; code <= hi; code++ {
-				off := int(code - lo)
+			for code := uint64(lo); code <= uint64(hi); code++ {
+				off := int(code - uint64(lo))
 				rr := make([]rune, len(base))
 				copy(rr, base)
 				if len(rr) > 0 {
 					rr[len(rr)-1] += rune(off)
 				}
-				c.m[code] = string(rr)
+				c.m[uint32(code)] = string(rr)
 			}
 		}
 	}
@@ -146,8 +149,8 @@ func parseRangeLine(ln string) (uint32, uint32, rangeDst, bool) {
 	if e1 != nil || e2 != nil || hi < lo {
 		return 0, 0, rangeDst{}, false
 	}
-	// 数组形式：第三个 < 之后先出现 '['
-	if strings.Contains(ln[hexes[2][0]-2:], "[") && strings.Index(ln, "[") > hexes[1][1] {
+	// 数组形式：'[' 出现在第二个 hex 之后（兼容 '[ <0041>' 中括号与 hex 间有空白）
+	if open := strings.Index(ln, "["); open >= 0 && open > hexes[1][1] {
 		var arr []string
 		for k := 2; k < len(hexes); k++ {
 			arr = append(arr, decodeUTF16BE(ln[hexes[k][0]:hexes[k][1]]))

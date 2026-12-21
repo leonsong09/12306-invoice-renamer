@@ -1,6 +1,6 @@
 # 报销票据整理器（Reimburse Organizer）
 
-> 原 `12306 车票重命名工具`，v0.2.0 起扩展为面向报销场景的本地票据整理器。
+> 原 `12306 车票重命名工具`，v0.2.0 起扩展（当前 v0.2.1）为面向报销场景的本地票据整理器。
 
 把报销邮箱/下载目录里命名混乱的电子票据，按「日期 + 类型 + 关键信息」统一重命名，并可自动分到 `火车票 / 数电票 / 滴滴行程单` 子目录，直接交给财务或报销系统。
 
@@ -64,7 +64,7 @@ reimburse-cli.exe -in D:\Downloads\票据 -out D:\报销\整理后 -group -json
 reimburse-cli.exe -in ... -out ... -date issue
 ```
 
-参数：`-in` 输入目录（递归扫描 `.pdf` / `.xml` / `.zip`）、`-out` 输出目录、`-date travel|issue`（仅影响 12306 火车票）、`-group` 按类型分子目录、`-json` JSON 摘要、`-v` 逐条日志、`-version`。
+参数：`-in` 输入目录（递归扫描 `.pdf` / `.xml` / `.zip`）、`-out` 输出目录、`-date travel|issue`（仅影响 12306 火车票）、`-group` 按类型分子目录、`-json` JSON 摘要、`-v` 逐条日志（写入 stderr）、`-version`。
 
 ### 图形界面
 
@@ -73,7 +73,7 @@ reimburse-cli.exe -in ... -out ... -date issue
 3. 可选：勾选「按类型分文件夹」、选择 12306 日期字段
 4. 点击「开始处理」，在日志区查看 `OK / SKIP / ERR`
 
-设置自动保存到 exe 同目录的 `settings.json`。详见 `使用说明.txt`。
+设置自动保存到 exe 同目录的 `settings.json`（输入/输出目录、按类型分文件夹、日期字段）。详见 `使用说明.txt`。
 
 ## 合成示例与冒烟
 

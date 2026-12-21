@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   test:
@@ -46,6 +46,8 @@ jobs:
   build:
     needs: test
     runs-on: windows-latest
+    permissions:
+      contents: write # 仅发布 Release 的 job 需要写权限
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -70,8 +72,9 @@ jobs:
 
           $h1 = (Get-FileHash dist/reimburse-organizer.exe -Algorithm SHA256).Hash.ToLower()
           $h2 = (Get-FileHash dist/reimburse-cli.exe -Algorithm SHA256).Hash.ToLower()
-          "$h1  reimburse-organizer.exe" | Out-File -Encoding ascii dist/SHA256SUMS.txt
-          "$h2  reimburse-cli.exe" | Out-File -Encoding ascii -Append dist/SHA256SUMS.txt
+          # 显式写 LF，避免 sha256sum -c 在 Linux 下因 CRLF 失败
+          $sums = "$h1  reimburse-organizer.exe`n$h2  reimburse-cli.exe`n"
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'dist/SHA256SUMS.txt'), $sums, (New-Object System.Text.UTF8Encoding($false)))
           Get-Content dist/SHA256SUMS.txt
           Get-ChildItem dist | Format-Table Name, Length
 

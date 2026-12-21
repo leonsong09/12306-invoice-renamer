@@ -27,6 +27,7 @@ type settingsV1 struct {
 	InputDir    string `json:"inputDir"`
 	OutputDir   string `json:"outputDir"`
 	GroupByKind bool   `json:"groupByKind"`
+	DateField   string `json:"dateField,omitempty"` // "travel"(默认) | "issue"，仅影响 12306 火车票
 }
 
 type settingsLoadErrorKind int
@@ -125,10 +126,15 @@ func normalizeSettings(s settingsV1) (settingsV1, error) {
 	if err != nil {
 		return settingsV1{}, fmt.Errorf("输出目录无效: %w", err)
 	}
+	df := strings.TrimSpace(s.DateField)
+	if df != "" && df != "travel" && df != "issue" {
+		return settingsV1{}, fmt.Errorf("配置 dateField 无效: %q（可选 travel / issue）", s.DateField)
+	}
 	return settingsV1{
 		InputDir:    inAbs,
 		OutputDir:   outAbs,
 		GroupByKind: s.GroupByKind,
+		DateField:   df,
 	}, nil
 }
 

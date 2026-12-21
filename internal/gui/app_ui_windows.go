@@ -91,6 +91,10 @@ func (a *app) applyInitialPaths() {
 	if a.startGroupByKind {
 		sendMessage(a.groupByKind, bmSetCheck, bstChecked, 0)
 	}
+	if a.startDateField == "issue" {
+		sendMessage(a.dateTravel, bmSetCheck, 0, 0)
+		sendMessage(a.dateIssue, bmSetCheck, bstChecked, 0)
+	}
 }
 
 func (a *app) onCommand(hwnd syscall.Handle, wParam uintptr) {
@@ -183,7 +187,7 @@ func (a *app) handleFirstRun(hwnd syscall.Handle) error {
 	if err := promptCreateMissingDefaultDirs(hwnd, a.startInputDir, a.startOutputDir); err != nil {
 		return err
 	}
-	if err := saveSettingsAtomic(a.settingsPath, settingsV1{InputDir: a.startInputDir, OutputDir: a.startOutputDir, GroupByKind: a.startGroupByKind}); err != nil {
+	if err := saveSettingsAtomic(a.settingsPath, settingsV1{InputDir: a.startInputDir, OutputDir: a.startOutputDir, GroupByKind: a.startGroupByKind, DateField: a.startDateField}); err != nil {
 		showErrorBox("保存设置失败", err.Error())
 	}
 	return nil
@@ -216,7 +220,7 @@ func (a *app) ensureDirsForRun(hwnd syscall.Handle, cfg processor.Config) error 
 }
 
 func (a *app) saveSettingsFromConfig(cfg processor.Config) {
-	if err := saveSettingsAtomic(a.settingsPath, settingsV1{InputDir: cfg.InputDir, OutputDir: cfg.OutputDir, GroupByKind: cfg.GroupByKind}); err != nil {
+	if err := saveSettingsAtomic(a.settingsPath, settingsV1{InputDir: cfg.InputDir, OutputDir: cfg.OutputDir, GroupByKind: cfg.GroupByKind, DateField: cfg.DateField.String()}); err != nil {
 		showErrorBox("保存设置失败", err.Error())
 	}
 }

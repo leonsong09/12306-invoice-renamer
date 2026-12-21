@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -173,7 +174,7 @@ func normalizeAmount(s string) string {
 	rep := strings.NewReplacer("¥", "", "￥", "", "元", "", ",", "", "，", "", " ", "", "+", "", "\u00a0", "")
 	s = rep.Replace(s)
 	f, err := strconv.ParseFloat(s, 64)
-	if err != nil {
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 		return ""
 	}
 	return strconv.FormatFloat(f, 'f', 2, 64)

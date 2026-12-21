@@ -20,7 +20,7 @@ func main() {
 	dateMode := flag.String("date", "travel", "12306 火车票取日期字段：travel=乘车日期，issue=开票日期")
 	group := flag.Bool("group", false, "按类型分文件夹输出（火车票/数电票/滴滴行程单）")
 	jsonOut := flag.Bool("json", false, "仅向 stdout 输出 JSON 摘要")
-	verbose := flag.Bool("v", false, "同时输出逐条处理日志（-json 时写入 stderr）")
+	verbose := flag.Bool("v", false, "输出逐条处理日志（写入 stderr）")
 	showVersion := flag.Bool("version", false, "打印版本号")
 	flag.Parse()
 
@@ -44,14 +44,11 @@ func main() {
 		os.Exit(2)
 	}
 
+	// 默认只输出汇总/ JSON；-v 时逐条日志走 stderr，保证 stdout 可被 JSON 解析。
 	logFn := func(line string) {
-		if *jsonOut {
-			if *verbose {
-				fmt.Fprintln(os.Stderr, line)
-			}
-			return
+		if *verbose {
+			fmt.Fprintln(os.Stderr, line)
 		}
-		fmt.Println(line)
 	}
 
 	sum, err := processor.Run(processor.Config{
