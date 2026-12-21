@@ -16,9 +16,10 @@ func normalizeConfigDirs(cfg Config) (Config, error) {
 		return Config{}, fmt.Errorf("输出目录无效: %w", err)
 	}
 	return Config{
-		InputDir:  inAbs,
-		OutputDir: outAbs,
-		DateField: cfg.DateField,
+		InputDir:    inAbs,
+		OutputDir:   outAbs,
+		DateField:   cfg.DateField,
+		GroupByKind: cfg.GroupByKind,
 	}, nil
 }
 
@@ -47,4 +48,3 @@ func isChildDir(child string, parent string) bool {
 	sep := string(filepath.Separator)
 	return strings.HasPrefix(c, p+sep)
 }
-

@@ -29,6 +29,7 @@ func Run() {
 type startPaths struct {
 	inputDir     string
 	outputDir    string
+	groupByKind  bool
 	settingsPath string
 	firstRun     bool
 }
@@ -55,6 +56,7 @@ func loadStartPaths() (startPaths, error) {
 		return startPaths{
 			inputDir:     s.InputDir,
 			outputDir:    s.OutputDir,
+			groupByKind:  s.GroupByKind,
 			settingsPath: cfgPath,
 			firstRun:     false,
 		}, nil
@@ -64,6 +66,7 @@ func loadStartPaths() (startPaths, error) {
 	return startPaths{
 		inputDir:     def.InputDir,
 		outputDir:    def.OutputDir,
+		groupByKind:  def.GroupByKind,
 		settingsPath: cfgPath,
 		firstRun:     true,
 	}, nil

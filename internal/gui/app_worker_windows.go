@@ -22,7 +22,7 @@ func runWorker(cfg processor.Config, w *worker) {
 	w.doneCh <- workerDone{sum: sum, err: err}
 }
 
-func buildConfig(inputDir string, outputDir string, useTravelDate bool) (processor.Config, error) {
+func buildConfig(inputDir string, outputDir string, useTravelDate bool, groupByKind bool) (processor.Config, error) {
 	if err := validateRequiredText(inputDir, "输入目录"); err != nil {
 		return processor.Config{}, err
 	}
@@ -49,9 +49,9 @@ func buildConfig(inputDir string, outputDir string, useTravelDate bool) (process
 	}
 
 	return processor.Config{
-		InputDir:  inAbs,
-		OutputDir: outAbs,
-		DateField: field,
+		InputDir:    inAbs,
+		OutputDir:   outAbs,
+		DateField:   field,
+		GroupByKind: groupByKind,
 	}, nil
 }
-

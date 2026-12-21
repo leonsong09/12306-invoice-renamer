@@ -7,8 +7,8 @@ import (
 )
 
 const (
-	dateLayoutDash = "2006-01-02"
-	dateLayoutSlash = "2006/01/02"
+	dateLayoutDash    = "2006-01-02"
+	dateLayoutSlash   = "2006/01/02"
 	dateLayoutCompact = "20060102"
 )
 
@@ -32,4 +32,3 @@ func parseByLayouts(s string, layouts []string) (time.Time, bool) {
 	}
 	return time.Time{}, false
 }
-

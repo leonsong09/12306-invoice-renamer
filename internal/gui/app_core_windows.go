@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	appTitle = "12306 发票重命名工具 - 作者：leonsong09"
+	appTitle = "报销票据整理器 - 作者：leonsong09"
 
 	timerID          = 1
 	uiPollIntervalMs = 100
@@ -28,15 +28,17 @@ const (
 	idDateIssue    = 1006
 	idStartButton  = 1007
 	idLogEdit      = 1008
+	idGroupByKind  = 1009
 )
 
 type app struct {
 	hwnd syscall.Handle
 
-	startInputDir  string
-	startOutputDir string
-	settingsPath   string
-	firstRun       bool
+	startInputDir    string
+	startOutputDir   string
+	startGroupByKind bool
+	settingsPath     string
+	firstRun         bool
 
 	iconBig   syscall.Handle
 	iconSmall syscall.Handle
@@ -47,6 +49,7 @@ type app struct {
 	outputBrowse syscall.Handle
 	dateTravel   syscall.Handle
 	dateIssue    syscall.Handle
+	groupByKind  syscall.Handle
 	startButton  syscall.Handle
 	logEdit      syscall.Handle
 
@@ -65,10 +68,11 @@ type workerDone struct {
 
 func newApp(paths startPaths) *app {
 	return &app{
-		startInputDir:  paths.inputDir,
-		startOutputDir: paths.outputDir,
-		settingsPath:   paths.settingsPath,
-		firstRun:       paths.firstRun,
+		startInputDir:    paths.inputDir,
+		startOutputDir:   paths.outputDir,
+		startGroupByKind: paths.groupByKind,
+		settingsPath:     paths.settingsPath,
+		firstRun:         paths.firstRun,
 	}
 }
 

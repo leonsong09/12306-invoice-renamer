@@ -96,6 +96,15 @@ func createRadio(parent syscall.Handle, id int, text string, x, y, w, h int32, c
 	return hwnd
 }
 
+func createCheckbox(parent syscall.Handle, id int, text string, x, y, w, h int32, checked bool) syscall.Handle {
+	style := uint32(wsChild | wsVisible | bsAutoCheckBox)
+	hwnd := createControl("BUTTON", text, style, x, y, w, h, parent, id)
+	if checked {
+		sendMessage(hwnd, bmSetCheck, bstChecked, 0)
+	}
+	return hwnd
+}
+
 func createLogEdit(parent syscall.Handle, id int, x, y, w, h int32) syscall.Handle {
 	style := uint32(wsChild | wsVisible | esMultiLine | esAutoVScroll | esReadOnly | wsVScroll)
 	return createControl("EDIT", "", style, x, y, w, h, parent, id)

@@ -140,6 +140,7 @@ const (
 
 	bsPushButton      = 0x00000000
 	bsAutoRadioButton = 0x00000009
+	bsAutoCheckBox    = 0x00000003
 
 	bmGetCheck = 0x00F0
 	bmSetCheck = 0x00F1

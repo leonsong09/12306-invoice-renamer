@@ -47,6 +47,7 @@ func disableControls(a *app, disabled bool) {
 	enableWindow(a.outputBrowse, enable)
 	enableWindow(a.dateTravel, enable)
 	enableWindow(a.dateIssue, enable)
+	enableWindow(a.groupByKind, enable)
 	enableWindow(a.startButton, enable)
 }
 

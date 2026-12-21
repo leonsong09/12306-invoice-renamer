@@ -94,4 +94,3 @@ func getModuleHandle() syscall.Handle {
 	h, _, _ := procGetModuleHandleW.Call(0)
 	return syscall.Handle(h)
 }
-

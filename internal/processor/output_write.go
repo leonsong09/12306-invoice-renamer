@@ -9,16 +9,16 @@ import (
 )
 
 const (
-	defaultFileMode    = 0o644
-	defaultDirMode     = 0o755
-	firstCollisionNum  = 2
+	defaultFileMode   = 0o644
+	defaultDirMode    = 0o755
+	firstCollisionNum = 2
 )
 
 func EnsureDir(path string) error {
 	return os.MkdirAll(path, defaultDirMode)
 }
 
-func WritePDF(outputDir string, fileName string, pdfBytes []byte) (string, error) {
+func WriteOutputFile(outputDir string, fileName string, data []byte) (string, error) {
 	if err := EnsureDir(outputDir); err != nil {
 		return "", fmt.Errorf("创建输出目录失败: %w", err)
 	}
@@ -27,7 +27,7 @@ func WritePDF(outputDir string, fileName string, pdfBytes []byte) (string, error
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(outPath, pdfBytes, defaultFileMode); err != nil {
+	if err := os.WriteFile(outPath, data, defaultFileMode); err != nil {
 		return "", fmt.Errorf("写入输出文件失败: %w", err)
 	}
 	return outPath, nil

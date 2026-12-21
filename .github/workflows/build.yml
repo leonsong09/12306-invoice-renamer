@@ -1,0 +1,106 @@
+name: build-and-release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: true
+
+      - name: Vet
+        run: go vet -unsafeptr=false ./...
+
+      - name: Test
+        run: go test ./... -v
+
+      - name: CLI smoke test with synthetic fixtures
+        shell: pwsh
+        run: |
+          go run ./cmd/demo-fixtures -out smoke_in
+          go build -trimpath -o smoke_cli.exe ./cmd/reimburse-cli
+          ./smoke_cli.exe -in smoke_in -out smoke_out -group -json > smoke.json
+          if ($LASTEXITCODE -ne 0) { Get-Content smoke.json; exit 1 }
+          $j = Get-Content smoke.json -Raw | ConvertFrom-Json
+          if ($j.summary.succeeded -ne 6 -or $j.summary.skipped -ne 1 -or $j.summary.failed -ne 0) {
+            Get-Content smoke.json
+            throw "unexpected smoke summary"
+          }
+          if (-not (Test-Path 'smoke_out/火车票')) { throw 'missing 火车票 group dir' }
+          if (-not (Test-Path 'smoke_out/数电票')) { throw 'missing 数电票 group dir' }
+          if (-not (Test-Path 'smoke_out/滴滴行程单')) { throw 'missing 滴滴行程单 group dir' }
+          Get-ChildItem -Recurse smoke_out | Select-Object -ExpandProperty FullName
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: true
+
+      - name: Build single-file Windows executables
+        shell: pwsh
+        run: |
+          $ver = "dev-$($env:GITHUB_SHA.Substring(0,7))"
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $ver = $env:GITHUB_REF_NAME }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+
+          go build -trimpath -ldflags "-H=windowsgui -s -w -X TrainTicketsTool/internal/version.Version=$ver" -o dist/reimburse-organizer.exe ./cmd/invoicegui
+          if ($LASTEXITCODE -ne 0) { throw "gui build failed" }
+
+          go build -trimpath -ldflags "-s -w -X TrainTicketsTool/internal/version.Version=$ver" -o dist/reimburse-cli.exe ./cmd/reimburse-cli
+          if ($LASTEXITCODE -ne 0) { throw "cli build failed" }
+
+          ./dist/reimburse-cli.exe -version
+
+          $h1 = (Get-FileHash dist/reimburse-organizer.exe -Algorithm SHA256).Hash.ToLower()
+          $h2 = (Get-FileHash dist/reimburse-cli.exe -Algorithm SHA256).Hash.ToLower()
+          "$h1  reimburse-organizer.exe" | Out-File -Encoding ascii dist/SHA256SUMS.txt
+          "$h2  reimburse-cli.exe" | Out-File -Encoding ascii -Append dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: reimburse-organizer-windows-amd64
+          path: dist/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/reimburse-organizer.exe
+            dist/reimburse-cli.exe
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
+          body: |
+            ## 报销票据整理器 ${{ github.ref_name }}
+
+            支持票据（纯本地离线，无网络请求）：
+            - 12306 铁路电子发票（PDF 内嵌 XBRL / XML，支持 ZIP 与嵌套 ZIP）
+            - 数电票 PDF / XML（国家税务总局 `<EInvoice>` 与 `<xbrl>` 格式）
+            - 滴滴出行行程单 PDF（文本层抽取）
+
+            下载：
+            - `reimburse-organizer.exe`：Windows 图形界面（单文件，双击运行）
+            - `reimburse-cli.exe`：命令行版本（`reimburse-cli.exe -in 输入目录 -out 输出目录 -group`）
+            - `SHA256SUMS.txt`：校验值
+
+            合成示例：`reimburse-cli.exe -in <目录> -out <目录> -group -v`

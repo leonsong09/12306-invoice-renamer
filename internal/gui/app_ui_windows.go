@@ -72,6 +72,7 @@ func (a *app) createDateRow(hwnd syscall.Handle, y int32) int32 {
 
 func (a *app) createStartRow(hwnd syscall.Handle, y int32) int32 {
 	a.startButton = createButton(hwnd, idStartButton, "开始处理", uiMargin, y, uiStartBtnW, uiRowH)
+	a.groupByKind = createCheckbox(hwnd, idGroupByKind, "按类型分文件夹（火车票/数电票/滴滴行程单）", uiMargin+uiStartBtnW+16, y, 360, uiRowH, a.startGroupByKind)
 	createStatic(hwnd, "日志：", uiMargin, y+uiRowH+uiRowGap+uiLogLabelY, uiLabelW, uiRowH)
 	return y + uiRowH + uiRowGap + uiRowH
 }
@@ -86,6 +87,9 @@ func (a *app) applyInitialPaths() {
 	}
 	if strings.TrimSpace(a.startOutputDir) != "" {
 		setWindowText(a.outputEdit, a.startOutputDir)
+	}
+	if a.startGroupByKind {
+		sendMessage(a.groupByKind, bmSetCheck, bstChecked, 0)
 	}
 }
 
@@ -159,7 +163,7 @@ func (a *app) showDone(done workerDone) {
 		showErrorBox("处理失败", done.err.Error())
 		return
 	}
-	msg := fmt.Sprintf("完成。\n发现 PDF：%d\n成功：%d\n失败：%d", done.sum.FoundPDF, done.sum.Succeeded, done.sum.Failed)
+	msg := fmt.Sprintf("完成。\n发现票据：%d\n成功：%d\n跳过(重复)：%d\n失败：%d", done.sum.Found, done.sum.Succeeded, done.sum.Skipped, done.sum.Failed)
 	showInfoBox("处理完成", msg)
 }
 
@@ -179,7 +183,7 @@ func (a *app) handleFirstRun(hwnd syscall.Handle) error {
 	if err := promptCreateMissingDefaultDirs(hwnd, a.startInputDir, a.startOutputDir); err != nil {
 		return err
 	}
-	if err := saveSettingsAtomic(a.settingsPath, settingsV1{InputDir: a.startInputDir, OutputDir: a.startOutputDir}); err != nil {
+	if err := saveSettingsAtomic(a.settingsPath, settingsV1{InputDir: a.startInputDir, OutputDir: a.startOutputDir, GroupByKind: a.startGroupByKind}); err != nil {
 		showErrorBox("保存设置失败", err.Error())
 	}
 	return nil
@@ -196,7 +200,7 @@ func (a *app) buildConfigFromEdits() (processor.Config, error) {
 		showErrorBox("读取输出目录失败", err.Error())
 		return processor.Config{}, err
 	}
-	cfg, err := buildConfig(inputDir, outputDir, isChecked(a.dateTravel))
+	cfg, err := buildConfig(inputDir, outputDir, isChecked(a.dateTravel), isChecked(a.groupByKind))
 	if err != nil {
 		showErrorBox("参数错误", err.Error())
 		return processor.Config{}, err
@@ -212,7 +216,7 @@ func (a *app) ensureDirsForRun(hwnd syscall.Handle, cfg processor.Config) error 
 }
 
 func (a *app) saveSettingsFromConfig(cfg processor.Config) {
-	if err := saveSettingsAtomic(a.settingsPath, settingsV1{InputDir: cfg.InputDir, OutputDir: cfg.OutputDir}); err != nil {
+	if err := saveSettingsAtomic(a.settingsPath, settingsV1{InputDir: cfg.InputDir, OutputDir: cfg.OutputDir, GroupByKind: cfg.GroupByKind}); err != nil {
 		showErrorBox("保存设置失败", err.Error())
 	}
 }
@@ -232,7 +236,7 @@ func (a *app) trySaveSettingsFromEdits(hwnd syscall.Handle) {
 		return
 	}
 
-	cfg, err := buildConfig(inputDir, outputDir, isChecked(a.dateTravel))
+	cfg, err := buildConfig(inputDir, outputDir, isChecked(a.dateTravel), isChecked(a.groupByKind))
 	if err != nil {
 		showErrorBox("参数错误", err.Error())
 		return

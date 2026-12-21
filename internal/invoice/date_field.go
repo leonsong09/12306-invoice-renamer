@@ -17,4 +17,3 @@ func (f DateField) String() string {
 		return "unknown"
 	}
 }
-

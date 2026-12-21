@@ -9,4 +9,3 @@ import (
 func main() {
 	gui.Run()
 }
-
