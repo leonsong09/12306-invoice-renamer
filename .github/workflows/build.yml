@@ -96,14 +96,35 @@ jobs:
           body: |
             ## 报销票据整理器 ${{ github.ref_name }}
 
+            ### 这次新增
+            - **可自定义文件名**：报销人姓名、文件名前缀、字段显示顺序随你定
+            - **三种命名预设**：经典（与旧版完全一致）/ 带报销人 / 自定义字段
+            - **实时预览**：选完字段立刻看到成品文件名，不用先跑一遍才知道
+            - **识别更准**：补上数电票购买方、12306 乘车人、票价别名，日期兼容 `2026.4.15`、`2026年4月15日`，金额兼容 `￥`、`CNY`、千分位
+            - **界面升级**：浅色卡片布局、处理进度条、一键打开输出目录、支付宝赞赏码
+
+            已有配置自动兼容：旧的 `settings.json` 照常读取，默认就是经典命名，升级无感。
+
             支持票据（纯本地离线，无网络请求）：
             - 12306 铁路电子发票（PDF 内嵌 XBRL / XML，支持 ZIP 与嵌套 ZIP）
             - 数电票 PDF / XML（国家税务总局 `<EInvoice>` 与 `<xbrl>` 格式）
             - 滴滴出行行程单 PDF（文本层抽取）
 
-            下载：
+            ### 下载
             - `reimburse-organizer.exe`：Windows 图形界面（单文件，双击运行）
             - `reimburse-cli.exe`：命令行版本（`reimburse-cli.exe -in 输入目录 -out 输出目录 -group`）
             - `SHA256SUMS.txt`：校验值
 
-            合成示例：`reimburse-cli.exe -in <目录> -out <目录> -group -v`
+            ### 命令行新增参数
+            ```
+            reimburse-cli.exe -in 输入 -out 输出 ^
+              -preset classic|reimburser|custom ^
+              -reimburser "张三" -prefix "2026差旅" ^
+              -fields "date,dep,dst"
+            ```
+            不传这些参数时，行为与旧版完全一致。
+
+            ### 已知限制
+            - 12306 若 PDF 无内嵌 XML（纯扫描件/纯文本层），暂不回退识别，请在 Issue 反馈样本
+            - 不提供 OCR，不联网验真
+
