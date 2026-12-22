@@ -240,7 +240,7 @@ const (
 	moveFileReplaceExisting = 0x00000001
 	moveFileWriteThrough    = 0x00000008
 
-	mainWindowStyle = wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox | wsClipChildren | wsVisible
+	mainWindowStyle = wsOverlapped | wsCaption | wsSysMenu | wsMinimizeBox | wsMaximizeBox | wsThickFrame | wsClipChildren | wsVisible
 )
 
 var (

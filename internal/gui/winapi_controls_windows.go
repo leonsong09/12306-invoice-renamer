@@ -51,10 +51,7 @@ func killTimer(hwnd syscall.Handle, id uintptr) {
 	procKillTimer.Call(uintptr(hwnd), id)
 }
 
-func createControl(class string, text string, style uint32, x, y, w, h int32, parent syscall.Handle, id int) syscall.Handle {
-	return createControlEx(0, class, text, style, x, y, w, h, parent, id)
-}
-
+// createControlEx 创建子控件（不设默认系统字体；字体由各窗口按 DPI 阶梯统一 WM_SETFONT）。
 func createControlEx(exStyle uint32, class string, text string, style uint32, x, y, w, h int32, parent syscall.Handle, id int) syscall.Handle {
 	c, _ := syscall.UTF16PtrFromString(class)
 	t, _ := syscall.UTF16PtrFromString(text)
@@ -72,23 +69,23 @@ func createControlEx(exStyle uint32, class string, text string, style uint32, x,
 		uintptr(getModuleHandle()),
 		0,
 	)
-	ctrl := syscall.Handle(hwnd)
-	setDefaultGuiFont(ctrl)
-	return ctrl
+	return syscall.Handle(hwnd)
 }
 
-func createStatic(parent syscall.Handle, text string, x, y, w, h int32) syscall.Handle {
-	return createControl("STATIC", text, wsChild|wsVisible, x, y, w, h, parent, 0)
+func createControl(class string, text string, style uint32, x, y, w, h int32, parent syscall.Handle, id int) syscall.Handle {
+	return createControlEx(0, class, text, style, x, y, w, h, parent, id)
 }
 
+// createEdit 创建无边框单行输入框（外框由父窗口自绘圆角 1px 描边，Edit 本体保持原生）。
 func createEdit(parent syscall.Handle, id int, x, y, w, h int32) syscall.Handle {
 	style := uint32(wsChild | wsVisible | wsTabStop | esLeft | esAutoHScroll)
 	return createControl("EDIT", "", style, x, y, w, h, parent, id)
 }
 
-func createButton(parent syscall.Handle, id int, text string, x, y, w, h int32) syscall.Handle {
-	style := uint32(wsChild | wsVisible | wsTabStop | bsPushButton)
-	return createControl("BUTTON", text, style, x, y, w, h, parent, id)
+// createReadOnlyMultilineEdit 创建只读多行文本框（长路径自动折行，可选中复制，无系统边框）。
+func createReadOnlyMultilineEdit(parent syscall.Handle, id int, text string, x, y, w, h int32) syscall.Handle {
+	style := uint32(wsChild | wsVisible | wsTabStop | esLeft | esMultiLine | esReadOnly)
+	return createControl("EDIT", text, style, x, y, w, h, parent, id)
 }
 
 func createRadio(parent syscall.Handle, id int, text string, x, y, w, h int32, checked bool) syscall.Handle {
@@ -113,6 +110,7 @@ func createCheckbox(parent syscall.Handle, id int, text string, x, y, w, h int32
 	return hwnd
 }
 
+// createLogEdit 创建只读多行日志框（无系统边框；圆角底色与描边由父窗口绘制）。
 func createLogEdit(parent syscall.Handle, id int, x, y, w, h int32) syscall.Handle {
 	style := uint32(wsChild | wsVisible | esMultiLine | esAutoVScroll | esReadOnly | wsVScroll)
 	return createControl("EDIT", "", style, x, y, w, h, parent, id)
@@ -131,44 +129,11 @@ func hiword(v uintptr) int {
 	return int(uint16((v >> 16) & 0xFFFF))
 }
 
-func setDefaultGuiFont(hwnd syscall.Handle) {
-	if hwnd == 0 {
+// setEditCueBanner 设置空输入框的 placeholder 文案（EM_SETCUEBANNER）。
+func setEditCueBanner(hwnd syscall.Handle, text string) {
+	if hwnd == 0 || text == "" {
 		return
 	}
-	font := getStockObject(stockDefaultGuiFont)
-	if font == 0 {
-		return
-	}
-	sendMessage(hwnd, wmSetFont, font, redrawAfterSetFont)
-}
-
-func getStockObject(id int32) uintptr {
-	r1, _, _ := procGetStockObject.Call(uintptr(id))
-	return r1
-}
-
-func handleCtlColor(hdc uintptr) uintptr {
-	bg := getSysColor(colorWindow)
-	fg := getSysColor(colorWindowText)
-	setBkColor(hdc, bg)
-	setTextColor(hdc, fg)
-	return uintptr(getSysColorBrush(colorWindow))
-}
-
-func getSysColor(index int32) uint32 {
-	r1, _, _ := procGetSysColor.Call(uintptr(index))
-	return uint32(r1)
-}
-
-func getSysColorBrush(index int32) syscall.Handle {
-	r1, _, _ := procGetSysColorBrush.Call(uintptr(index))
-	return syscall.Handle(r1)
-}
-
-func setBkColor(hdc uintptr, color uint32) {
-	procSetBkColor.Call(hdc, uintptr(color))
-}
-
-func setTextColor(hdc uintptr, color uint32) {
-	procSetTextColor.Call(hdc, uintptr(color))
+	p, _ := syscall.UTF16PtrFromString(text)
+	sendMessage(hwnd, emSetCueBanner, 1, uintptr(unsafe.Pointer(p)))
 }

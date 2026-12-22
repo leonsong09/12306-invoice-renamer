@@ -36,6 +36,18 @@ func windowTitle() string {
 	return appTitlePrefix + " " + v
 }
 
+// versionLabel 返回用于界面展示的版本号（带 v 前缀）。
+func versionLabel() string {
+	v := version.Version
+	if v == "" || v == "dev" {
+		return devDisplayVersion
+	}
+	if len(v) > 0 && v[0] != 'v' {
+		return "v" + v
+	}
+	return v
+}
+
 // defIDResult 构造 DM_GETDEFID 返回值：低字=默认按钮 ID，高字=DC_HASDEFID。
 func defIDResult(id int) uintptr {
 	return uintptr(id) | uintptr(dcHasDefID)<<16
@@ -56,6 +68,15 @@ const (
 
 type app struct {
 	hwnd syscall.Handle
+	dpi  int32
+
+	fonts   uiFonts
+	brushes uiBrushes
+	rc      mainRects
+
+	focusedField int // 0 无 / 1 输入目录 / 2 输出目录
+	logHint      bool
+	status       statusState
 
 	startInputDir    string
 	startOutputDir   string
@@ -88,8 +109,9 @@ type app struct {
 }
 
 type worker struct {
-	logCh  chan string
-	doneCh chan workerDone
+	logCh      chan string
+	doneCh     chan workerDone
+	progressCh chan processor.Progress
 }
 
 type workerDone struct {
@@ -138,7 +160,7 @@ func (a *app) run() error {
 func wndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 	switch msg {
 	case wmNCCreate:
-		cs := (*createStruct)(unsafe.Pointer(lParam))
+		cs := (*createStruct)(ptrFromUintptr(lParam))
 		setWindowUserData(hwnd, uintptr(cs.lpCreateParams))
 		return defWindowProc(hwnd, msg, wParam, lParam)
 	case wmCreate:
@@ -148,12 +170,10 @@ func wndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 		}
 		if err := a.onCreate(hwnd); err != nil {
 			a.onDestroy()
-			showErrorBox("初始化失败", err.Error())
+			showErrorBox("初始化失败", "创建界面时出错，请重新启动程序；若仍失败，请把下面的信息反馈给作者。\n\n详细信息："+err.Error())
 			return wmCreateFailed
 		}
 		return 0
-	case wmCtlColorBtn, wmCtlColorEdit, wmCtlColorStatic:
-		return handleCtlColor(wParam)
 	case wmCommand:
 		a := getApp(hwnd)
 		if a == nil {
@@ -161,6 +181,24 @@ func wndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 		}
 		if loword(wParam) == idCancel {
 			// 主窗不响应 Esc 关闭，避免误退出。
+			return 0
+		}
+		switch hiword(wParam) {
+		case enSetFocus:
+			switch loword(wParam) {
+			case idInputEdit:
+				a.focusedField = 1
+				invalidateRect(hwnd, nil)
+			case idOutputEdit:
+				a.focusedField = 2
+				invalidateRect(hwnd, nil)
+			}
+			return 0
+		case enKillFocus:
+			if loword(wParam) == idInputEdit || loword(wParam) == idOutputEdit {
+				a.focusedField = 0
+				invalidateRect(hwnd, nil)
+			}
 			return 0
 		}
 		// 输出目录被手动键入时，视为用户自选，后续不再自动覆盖。
@@ -178,6 +216,13 @@ func wndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 		}
 		a.onTimer(hwnd)
 		return 0
+	case wmPaint, wmPrintClient, wmEraseBkgnd, wmDrawItem, wmSize, wmGetMinMaxInfo, wmDPICHanged,
+		wmCtlColorBtn, wmCtlColorEdit, wmCtlColorStatic, wmLButtonDown:
+		a := getApp(hwnd)
+		if a == nil {
+			return defWindowProc(hwnd, msg, wParam, lParam)
+		}
+		return a.handleMainMessage(hwnd, msg, wParam, lParam)
 	case wmDestroy:
 		a := getApp(hwnd)
 		if a != nil {
@@ -196,5 +241,5 @@ func getApp(hwnd syscall.Handle) *app {
 	if ptr == 0 {
 		return nil
 	}
-	return (*app)(unsafe.Pointer(ptr))
+	return (*app)(ptrFromUintptr(ptr))
 }

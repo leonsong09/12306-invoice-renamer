@@ -27,47 +27,7 @@ const (
 
 // Run 扫描 InputDir，把受支持的票据统一命名后写入 OutputDir。
 func Run(cfg Config, logLine func(string)) (Summary, error) {
-	if logLine == nil {
-		return Summary{}, errors.New("logLine 不能为空")
-	}
-	if strings.TrimSpace(cfg.InputDir) == "" {
-		return Summary{}, errors.New("未选择输入目录")
-	}
-	if strings.TrimSpace(cfg.OutputDir) == "" {
-		return Summary{}, errors.New("未选择输出目录")
-	}
-
-	normalizedCfg, err := normalizeConfigDirs(cfg)
-	if err != nil {
-		return Summary{}, err
-	}
-	if sameDir(normalizedCfg.InputDir, normalizedCfg.OutputDir) {
-		return Summary{}, errors.New("输出目录不能与输入目录相同")
-	}
-
-	skipOutputDir := ""
-	if isChildDir(normalizedCfg.OutputDir, normalizedCfg.InputDir) {
-		skipOutputDir = normalizedCfg.OutputDir
-		logLine(fmt.Sprintf("INFO: 输出目录位于输入目录下，扫描时将跳过输出目录: %s", skipOutputDir))
-	}
-
-	if err := EnsureDir(normalizedCfg.OutputDir); err != nil {
-		return Summary{}, err
-	}
-
-	sum := Summary{ByKind: make(map[string]int)}
-	r := &runner{
-		cfg:         normalizedCfg,
-		logLine:     logLine,
-		sum:         &sum,
-		skipDir:     skipOutputDir,
-		seenHash:    make(map[string]string),
-		seenInvoice: make(map[string]string),
-	}
-	if err := r.walk(); err != nil {
-		return sum, err
-	}
-	return sum, nil
+	return RunWithProgress(cfg, logLine, nil)
 }
 
 type runner struct {
@@ -77,6 +37,10 @@ type runner struct {
 	skipDir     string
 	seenHash    map[string]string // sha256(content) -> 首次来源
 	seenInvoice map[string]string // kind|invoiceNo -> 首次来源
+
+	total      int            // 顶层候选文件总数（pdf/xml/zip）
+	doneCount  int            // 已完成的顶层候选文件数
+	onProgress func(Progress) // 进度回调（可为 nil）
 }
 
 func (r *runner) walk() error {
@@ -104,14 +68,18 @@ func (r *runner) onWalk(path string, d fs.DirEntry, walkErr error) error {
 		data, err := readFileLimited(path)
 		if err != nil {
 			r.fail(path, err)
-			return nil
+		} else {
+			r.processBytes(path, data, strings.ToLower(filepath.Ext(path)))
 		}
-		r.processBytes(path, data, strings.ToLower(filepath.Ext(path)))
 	case extZIP:
 		if err := r.processZipFile(path); err != nil {
 			r.fail(path, err)
 		}
+	default:
+		return nil
 	}
+	r.doneCount++
+	r.emitProgress()
 	return nil
 }
 

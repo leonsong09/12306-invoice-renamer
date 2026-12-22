@@ -75,6 +75,8 @@ func (a *app) onDestroy() {
 	destroyIcon(a.iconSmall)
 	a.iconBig = 0
 	a.iconSmall = 0
+	a.fonts.destroy()
+	a.brushes.destroy()
 }
 
 func destroyIcon(icon syscall.Handle) {

@@ -50,4 +50,7 @@ func disableControls(a *app, disabled bool) {
 	enableWindow(a.groupByKind, enable)
 	enableWindow(a.startButton, enable)
 	enableWindow(a.aboutButton, enable)
+	if a.hwnd != 0 {
+		invalidateRect(a.hwnd, nil)
+	}
 }

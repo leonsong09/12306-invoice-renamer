@@ -14,12 +14,31 @@ import (
 
 func runWorker(cfg processor.Config, w *worker) {
 	start := time.Now()
-	sum, err := processor.Run(cfg, func(line string) {
+	sum, err := processor.RunWithProgress(cfg, func(line string) {
 		w.logCh <- line
-	})
+	}, w.report)
 	w.logCh <- fmt.Sprintf("用时：%s", time.Since(start).Round(time.Millisecond))
 	close(w.logCh)
 	w.doneCh <- workerDone{sum: sum, err: err}
+}
+
+// report 把进度事件以「最新值覆盖」的方式送给 UI（容量 1，不阻塞工作线程）。
+func (w *worker) report(p processor.Progress) {
+	if w.progressCh == nil {
+		return
+	}
+	select {
+	case w.progressCh <- p:
+	default:
+		select {
+		case <-w.progressCh:
+		default:
+		}
+		select {
+		case w.progressCh <- p:
+		default:
+		}
+	}
 }
 
 func buildConfig(inputDir string, outputDir string, useTravelDate bool, groupByKind bool) (processor.Config, error) {

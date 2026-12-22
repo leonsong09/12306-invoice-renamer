@@ -8,11 +8,6 @@ import (
 	"unsafe"
 )
 
-func createDefButton(parent syscall.Handle, id int, text string, x, y, w, h int32) syscall.Handle {
-	style := uint32(wsChild | wsVisible | wsTabStop | bsDefPushButton)
-	return createControl("BUTTON", text, style, x, y, w, h, parent, id)
-}
-
 // addWindowStyle 给已创建控件追加窗口样式（如 WS_GROUP 用于收口键盘方向键分组）。
 func addWindowStyle(hwnd syscall.Handle, style uint32) {
 	if hwnd == 0 {
@@ -23,38 +18,11 @@ func addWindowStyle(hwnd syscall.Handle, style uint32) {
 	procSetWindowLongPtrW.Call(uintptr(hwnd), uintptr(idx), r1|uintptr(style))
 }
 
-func createStaticEx(parent syscall.Handle, text string, x, y, w, h int32, extraStyle uint32) syscall.Handle {
-	style := uint32(wsChild|wsVisible) | extraStyle
-	return createControl("STATIC", text, style, x, y, w, h, parent, 0)
-}
-
-// createReadOnlyMultilineEdit 创建只读多行文本框：长路径自动折行，不截断、不可编辑。
-func createReadOnlyMultilineEdit(parent syscall.Handle, id int, text string, x, y, w, h int32) syscall.Handle {
-	style := uint32(wsChild | wsVisible | wsTabStop | esLeft | esMultiLine | esReadOnly)
-	return createControlEx(wsExClientEdge, "EDIT", text, style, x, y, w, h, parent, id)
-}
-
 func setControlFont(hwnd syscall.Handle, font syscall.Handle) {
 	if hwnd == 0 || font == 0 {
 		return
 	}
 	sendMessage(hwnd, wmSetFont, uintptr(font), redrawAfterSetFont)
-}
-
-// createUIFont 创建中文字体；height 为负值表示字符高度（像素）。
-func createUIFont(height int32, weight int32) syscall.Handle {
-	face, _ := syscall.UTF16PtrFromString("Microsoft YaHei UI")
-	r1, _, _ := procCreateFontW.Call(
-		uintptr(height), 0, 0, 0, uintptr(weight),
-		0, 0, 0,
-		uintptr(defaultCharset),
-		uintptr(outDefaultPrecision),
-		uintptr(clipDefaultPrecision),
-		uintptr(clearTypeQuality),
-		0,
-		uintptr(unsafe.Pointer(face)),
-	)
-	return syscall.Handle(r1)
 }
 
 func destroyWindow(hwnd syscall.Handle) {
@@ -149,5 +117,14 @@ func destroyAppIcons(big, small syscall.Handle) {
 	}
 	if small != 0 {
 		destroyIcon(small)
+	}
+}
+
+// setTabOrder 把给定控件按顺序排成 z-order（首个在最上层），从而固定 IsDialogMessage 的 Tab 顺序。
+func setTabOrder(handles ...syscall.Handle) {
+	for i := len(handles) - 1; i >= 0; i-- {
+		if handles[i] != 0 {
+			setWindowPos(handles[i], 0, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
+		}
 	}
 }
