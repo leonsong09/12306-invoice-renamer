@@ -21,7 +21,8 @@ var aliasOrder = map[string][]string{
 	"destination":  {"DestinationStation", "Destination", "ToStation"},
 	"seller":       {"SellerName", "NameOfSeller", "SalesName", "SalerName", "SellerTitle"},
 	"buyer":        {"BuyerName", "NameOfBuyer", "BuyerTitle"},
-	"amount":       {"TotalTax-includedAmount", "TotalTaxIncludedAmount", "TotalTaxInclusiveAmount", "TotalAmountIncludingTax", "AmountInFigures", "TaxIncludedAmount", "TotalAmount", "Fare"},
+	"passenger":    {"PassengerName", "TravellerName", "TravelerName", "Passenger"},
+	"amount":       {"TotalTax-includedAmount", "TotalTaxIncludedAmount", "TotalTaxInclusiveAmount", "TotalAmountIncludingTax", "AmountInFigures", "TaxIncludedAmount", "TotalAmount", "Fare", "TicketPrice"},
 	"invoice_no":   {"InvoiceNumber", "ElectronicInvoiceNumber", "NumberOfInvoice", "InvoiceNo"},
 	"invoice_type": {"InvoiceType"},
 }
@@ -61,6 +62,8 @@ func (s *xmlScan) assignByLocal(local, ctx, text string) {
 			s.assign("seller", text, 50)
 		case strings.Contains(ctx, "Buyer"):
 			s.assign("buyer", text, 50)
+		case strings.Contains(ctx, "Passenger") || strings.Contains(ctx, "Traveller") || strings.Contains(ctx, "Traveler"):
+			s.assign("passenger", text, 50)
 		}
 	}
 }
@@ -119,6 +122,7 @@ func ParseXMLRecord(raw []byte, ext string) (Record, error) {
 	dep, dst := sc.get("departure"), sc.get("destination")
 	travel, issue := sc.get("travel_date"), sc.get("issue_date")
 	seller, amount := sc.get("seller"), normalizeAmount(sc.get("amount"))
+	buyer, passenger := sc.get("buyer"), sc.get("passenger")
 	invoiceNo := sc.get("invoice_no")
 
 	// 12306 铁路电子发票
@@ -131,6 +135,8 @@ func ParseXMLRecord(raw []byte, ext string) (Record, error) {
 			Destination: dst,
 			InvoiceNo:   invoiceNo,
 			Amount:      amount,
+			Buyer:       buyer,
+			Passenger:   passenger,
 			Ext:         ext,
 		}, nil
 	}
@@ -151,6 +157,7 @@ func ParseXMLRecord(raw []byte, ext string) (Record, error) {
 			Counterparty: seller,
 			Amount:       amount,
 			InvoiceNo:    invoiceNo,
+			Buyer:        buyer,
 			Ext:          ext,
 		}, nil
 	}
@@ -171,7 +178,8 @@ func normalizeAmount(s string) string {
 	if s == "" {
 		return ""
 	}
-	rep := strings.NewReplacer("¥", "", "￥", "", "元", "", ",", "", "，", "", " ", "", "+", "", "\u00a0", "")
+	rep := strings.NewReplacer("¥", "", "￥", "", "元", "", ",", "", "，", "", " ", "", "+", "", "\u00a0", "",
+		"CNY", "", "cny", "", "RMB", "", "rmb", "")
 	s = rep.Replace(s)
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {

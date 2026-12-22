@@ -36,6 +36,8 @@ type Record struct {
 	InvoiceNo    string // 发票号码（用于去重与 JSON 输出，不进默认文件名）
 	Departure    string // 12306 出发站
 	Destination  string // 12306 到达站
+	Buyer        string // 购买方名称（数电票 Buyer / 12306 购买方）；注意不是报销人
+	Passenger    string // 乘车人 / 旅客姓名（12306）；可作为报销人为空时的回退
 	Extra        string // 扩展信息（如滴滴 "3笔"）
 	Ext          string // 原始小写扩展名：".pdf" / ".xml"
 }

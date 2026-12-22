@@ -68,6 +68,36 @@ func TestParseEInvoiceXML(t *testing.T) {
 	if rec.InvoiceNo != "26112000000012345678" {
 		t.Fatalf("invoiceNo=%q", rec.InvoiceNo)
 	}
+	if rec.Buyer != "张三" {
+		t.Fatalf("buyer=%q", rec.Buyer)
+	}
+}
+
+func TestParseTrainBuyerPassengerAndTicketPrice(t *testing.T) {
+	xml := `<xbrl xmlns:rai="urn:rai"><rai:TravelDate>2026-04-15</rai:TravelDate><rai:DepartureStation>北京南</rai:DepartureStation><rai:DestinationStation>上海虹桥</rai:DestinationStation><rai:BuyerName>某某科技有限公司</rai:BuyerName><rai:PassengerName>张三</rai:PassengerName><rai:TicketPrice>CNY 553.00</rai:TicketPrice></xbrl>`
+	rec, err := ParseBytes(".xml", []byte(xml))
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if rec.Kind != KindTrain12306 || rec.Buyer != "某某科技有限公司" || rec.Passenger != "张三" || rec.Amount != "553.00" {
+		t.Fatalf("unexpected record: %+v", rec)
+	}
+}
+
+func TestNormalizeAmountCurrencyVariants(t *testing.T) {
+	cases := map[string]string{
+		"￥128.50":      "128.50",
+		"CNY 1,234.50": "1234.50",
+		"RMB 88":       "88.00",
+		"128.50元":      "128.50",
+		"1,234.50":     "1234.50",
+		"￥ 0":          "0.00",
+	}
+	for in, want := range cases {
+		if got := NormalizeAmount(in); got != want {
+			t.Errorf("NormalizeAmount(%q) = %q, want %q", in, got, want)
+		}
+	}
 }
 
 func TestParseEInvoiceEmbeddedXMLPDF(t *testing.T) {
@@ -167,6 +197,28 @@ func TestParseBytes_DidiCommaAmount(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 	if rec.Kind != KindDidiTrip || rec.Amount != "1234.50" || rec.Date != "2026-02-20" {
+		t.Fatalf("unexpected record: %+v", rec)
+	}
+}
+
+func TestParseBytes_DidiCrossMonthRangeTakesFirstDay(t *testing.T) {
+	lines := []string{"滴滴出行-电子行程单", "行程起止日期：2026-12-28 至 2027-01-03", "共 4 笔行程", "合计金额：CNY 1,234.50 元"}
+	rec, err := ParseBytes(".pdf", testpdf.SimpleTextPDF(lines))
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if rec.Date != "2026-12-28" || rec.Amount != "1234.50" {
+		t.Fatalf("unexpected record: %+v", rec)
+	}
+}
+
+func TestParseBytes_DidiAmountAcrossThreeLines(t *testing.T) {
+	lines := []string{"滴滴出行-电子行程单", "行程日期：2026.1.5", "共 12 笔", "合计", "1,234.50 元"}
+	rec, err := ParseBytes(".pdf", testpdf.SimpleTextPDF(lines))
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if rec.Date != "2026-01-05" || rec.Amount != "1234.50" {
 		t.Fatalf("unexpected record: %+v", rec)
 	}
 }

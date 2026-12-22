@@ -8,17 +8,19 @@ import (
 
 var (
 	reDateCandidates = []*regexp.Regexp{
-		regexp.MustCompile(`(?:行程起止日期|行程日期|行程时间)\s*[:：]?\s*(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})`),
+		regexp.MustCompile(`(?:行程起止日期|行程日期|行程时间|用车时间)\s*[:：]?\s*(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})`),
 		regexp.MustCompile(`(?:申请日期|开票日期|填开日期|出票日期)\s*[:：]?\s*(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})`),
 	}
 	// 任意位置的日期（仅作为行程单兜底，前提前面已通过滴滴锚点判定）
 	reAnyDate = regexp.MustCompile(`(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?`)
 
+	reAmountNumber     = `(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)`
 	reAmountCandidates = []*regexp.Regexp{
-		regexp.MustCompile(`(?:合计金额|金额合计|行程总金额|总计金额|总金额)\s*[:：]?\s*[¥￥]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)`),
-		regexp.MustCompile(`(?:合计|总计)\s*[:：]?\s*[¥￥]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*元`),
-		regexp.MustCompile(`(?:合计|总计)\s*[:：]\s*[¥￥]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)`),
-		regexp.MustCompile(`共\s*\d+\s*笔[^0-9¥￥]{0,12}[¥￥]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*元`),
+		regexp.MustCompile(`(?:合计金额|金额合计|行程总金额|总计金额|总金额)\s*[:：]?\s*(?:CNY|RMB)?\s*[¥￥]?\s*` + reAmountNumber),
+		regexp.MustCompile(`(?:合计|总计)\s*[:：]?\s*(?:CNY|RMB)?\s*[¥￥]?\s*` + reAmountNumber + `\s*元`),
+		regexp.MustCompile(`(?:合计|总计)\s*[:：]\s*(?:CNY|RMB)?\s*[¥￥]?\s*` + reAmountNumber),
+		// 新版行程单：「共 X 笔 … 合计 … XX.XX 元」可能断行（中间允许最多 24 个非数字字符）。
+		regexp.MustCompile(`共\s*\d+\s*笔[^0-9¥￥]{0,24}?(?:CNY|RMB)?\s*[¥￥]?\s*` + reAmountNumber + `\s*元`),
 	}
 	reTripCount = regexp.MustCompile(`共\s*(\d+)\s*笔`)
 )
@@ -77,13 +79,17 @@ func normalizeLine(s string) string {
 	return s
 }
 
-// lineWindows 返回每行及其与下一行拼接的窗口（处理「标签在行尾、值在下一行」版式）。
+// lineWindows 返回每行、与下一行拼接、以及与后两行拼接的窗口
+// （处理「标签在行尾、值在下一行」以及「共 X 笔 / 合计 / 金额」跨三行的版式）。
 func lineWindows(lines []string) []string {
-	out := make([]string, 0, len(lines)*2)
+	out := make([]string, 0, len(lines)*3)
 	for i, ln := range lines {
 		out = append(out, ln)
 		if i+1 < len(lines) {
 			out = append(out, ln+" "+lines[i+1])
+		}
+		if i+2 < len(lines) {
+			out = append(out, ln+" "+lines[i+1]+" "+lines[i+2])
 		}
 	}
 	return out

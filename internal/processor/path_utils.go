@@ -20,6 +20,7 @@ func normalizeConfigDirs(cfg Config) (Config, error) {
 		OutputDir:   outAbs,
 		DateField:   cfg.DateField,
 		GroupByKind: cfg.GroupByKind,
+		Naming:      normalizeNamingConfig(cfg.Naming),
 	}, nil
 }
 

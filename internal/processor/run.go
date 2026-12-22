@@ -133,7 +133,13 @@ func (r *runner) processBytes(source string, data []byte, ext string) {
 		r.seenInvoice[key] = source
 	}
 
-	fileName, date, err := r.buildOutputName(rec, ext)
+	fileName, date, err := r.buildOutputName(rec, ext, source)
+	if errors.Is(err, ErrNoNamingFields) {
+		fileName = FallbackFileName(source, ext)
+		date = recordDate(rec, r.cfg.DateField)
+		r.logLine(fmt.Sprintf("WARN: 未提取到可用字段，已保留原文件名: %s", source))
+		err = nil
+	}
 	if err != nil {
 		r.fail(source, err)
 		return
@@ -167,69 +173,8 @@ func sha256Hex(b []byte) string {
 	return hex.EncodeToString(s[:])
 }
 
-func (r *runner) buildOutputName(rec invoice.Record, ext string) (string, string, error) {
-	ext = strings.ToLower(ext)
-	switch rec.Kind {
-	case invoice.KindTrain12306:
-		// 保持 v0.1.x 命名：yyyy-mm-dd-出发站-到达站.ext
-		dateStr := rec.TravelDate
-		label := "乘车日期(TravelDate)"
-		if r.cfg.DateField == invoice.DateFieldIssue {
-			dateStr = rec.IssueDate
-			label = "开票日期(DateOfIssue)"
-		}
-		if strings.TrimSpace(dateStr) == "" {
-			return "", "", fmt.Errorf("缺少%s", label)
-		}
-		date, err := NormalizeDate(dateStr)
-		if err != nil {
-			return "", "", err
-		}
-		dep := TruncateRunes(SanitizeFileNamePart(rec.Departure), 24)
-		dst := TruncateRunes(SanitizeFileNamePart(rec.Destination), 24)
-		if dep == "" || dst == "" {
-			return "", "", errors.New("站点为空")
-		}
-		name := fmt.Sprintf("%s-%s-%s%s", date, dep, dst, ext)
-		if err := ValidateOutputFileName(name); err != nil {
-			return "", "", err
-		}
-		return name, date, nil
-	case invoice.KindEInvoice:
-		date, err := NormalizeDate(rec.Date)
-		if err != nil {
-			return "", "", fmt.Errorf("数电票开票日期无效: %w", err)
-		}
-		seller := TruncateRunes(SanitizeFileNamePart(rec.Counterparty), 24)
-		if seller == "" {
-			seller = "未知销方"
-		}
-		amount := rec.Amount
-		if amount == "" {
-			amount = "未知金额"
-		}
-		name := fmt.Sprintf("%s-%s-%s-%s元%s", date, rec.Kind.Label(), seller, amount, ext)
-		if err := ValidateOutputFileName(name); err != nil {
-			return "", "", err
-		}
-		return name, date, nil
-	case invoice.KindDidiTrip:
-		date, err := NormalizeDate(rec.Date)
-		if err != nil {
-			return "", "", fmt.Errorf("滴滴行程单日期无效: %w", err)
-		}
-		amount := rec.Amount
-		if amount == "" {
-			return "", "", errors.New("滴滴行程单缺少合计金额")
-		}
-		name := fmt.Sprintf("%s-%s-%s元%s", date, rec.Kind.Label(), amount, ext)
-		if err := ValidateOutputFileName(name); err != nil {
-			return "", "", err
-		}
-		return name, date, nil
-	default:
-		return "", "", fmt.Errorf("未知票据类型: %q", rec.Kind)
-	}
+func (r *runner) buildOutputName(rec invoice.Record, ext, source string) (string, string, error) {
+	return r.cfg.Naming.BuildName(rec, ext, r.cfg.DateField)
 }
 
 func (r *runner) processZipFile(path string) error {
