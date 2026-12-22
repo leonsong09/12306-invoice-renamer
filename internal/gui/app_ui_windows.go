@@ -517,6 +517,7 @@ func (a *app) openCustomFields(hwnd syscall.Handle) {
 		comboSetCurSel(a.presetCombo, presetIndex(string(processor.NamingCustom)))
 		if a.hwnd != 0 {
 			invalidateRect(a.hwnd, nil)
+			a.trySaveSettingsFromEdits(a.hwnd)
 		}
 	})
 }
