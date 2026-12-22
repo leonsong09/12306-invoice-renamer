@@ -187,6 +187,7 @@ func TestLayoutOptionRowNoOverlap(t *testing.T) {
 
 func TestComputeAboutLayout(t *testing.T) {
 	rc0, h0 := computeAboutLayout(96, 0)
+	rc1, h1 := computeAboutLayout(96, 1)
 	rc2, h2 := computeAboutLayout(96, 2)
 	if rc0.star.height() != 36 || rc0.star.width() < 112 {
 		t.Errorf("star CTA size: %+v", rc0.star)
@@ -197,30 +198,36 @@ func TestComputeAboutLayout(t *testing.T) {
 	if h2-h0 != aboutCardH-aboutDegradeH {
 		t.Errorf("client height delta = %d, want %d", h2-h0, aboutCardH-aboutDegradeH)
 	}
+	if h1 != h2 {
+		t.Errorf("single vs dual card client height: %d vs %d", h1, h2)
+	}
+	if rc1.qrCards[0].left != (480-aboutCardW)/2 || rc1.qrCards[0].width() != 184 || rc1.qrCards[0].height() != 208 {
+		t.Errorf("single qr card not centered: %+v", rc1.qrCards[0])
+	}
 	if rc2.qrCards[0].left != 48 || rc2.qrCards[0].width() != 184 || rc2.qrCards[0].height() != 208 {
 		t.Errorf("qr card0 = %+v", rc2.qrCards[0])
 	}
 	if rc2.qrCards[1].left-rc2.qrCards[0].right != 16 {
 		t.Errorf("qr card gap = %d, want 16", rc2.qrCards[1].left-rc2.qrCards[0].right)
 	}
-	if rc2.qrImgs[0].width() != 160 || rc2.qrImgs[0].height() != 160 {
-		t.Errorf("qr image = %+v, want 160x160", rc2.qrImgs[0])
+	if rc1.qrImgs[0].width() != 160 || rc1.qrImgs[0].height() != 160 {
+		t.Errorf("qr image = %+v, want 160x160", rc1.qrImgs[0])
 	}
-	if rc2.qrImgs[0].left != rc2.qrCards[0].left+12 || rc2.qrImgs[0].top != rc2.qrCards[0].top+12 {
-		t.Errorf("qr image padding != 12: card=%+v img=%+v", rc2.qrCards[0], rc2.qrImgs[0])
+	if rc1.qrImgs[0].left != rc1.qrCards[0].left+12 || rc1.qrImgs[0].top != rc1.qrCards[0].top+12 {
+		t.Errorf("qr image padding != 12: card=%+v img=%+v", rc1.qrCards[0], rc1.qrImgs[0])
 	}
-	if rc2.qrCaption[0].top < rc2.qrImgs[0].bottom+8 {
+	if rc1.qrCaption[0].top < rc1.qrImgs[0].bottom+8 {
 		t.Errorf("caption overlaps qr image")
 	}
-	if rc2.home.left != 48 || rc2.closeBtn.right != 480-48 {
-		t.Errorf("bottom buttons don't align with QR row: home=%+v close=%+v", rc2.home, rc2.closeBtn)
+	if rc1.home.left != 48 || rc1.closeBtn.right != 480-48 {
+		t.Errorf("bottom buttons don't align with QR row: home=%+v close=%+v", rc1.home, rc1.closeBtn)
 	}
-	if rc2.home.bottom > h2 || rc2.closeBtn.bottom > h2 {
-		t.Errorf("buttons overflow client height %d", h2)
+	if rc1.home.bottom > h1 || rc1.closeBtn.bottom > h1 {
+		t.Errorf("buttons overflow client height %d", h1)
 	}
 	// 125% / 150%
 	for _, dpi := range []int32{120, 144} {
-		rc, h := computeAboutLayout(dpi, 2)
+		rc, h := computeAboutLayout(dpi, 1)
 		if rc.star.height() != scalePx(36, dpi) || rc.qrImgs[0].width() != scalePx(160, dpi) {
 			t.Errorf("dpi %d scale wrong: star=%+v img=%+v", dpi, rc.star, rc.qrImgs[0])
 		}

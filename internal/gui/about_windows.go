@@ -88,7 +88,6 @@ var (
 
 func aboutSponsorDefs() []sponsorDef {
 	return []sponsorDef{
-		{sponsor.WeChatFile, "微信赞赏"},
 		{sponsor.AliPayFile, "支付宝"},
 	}
 }
@@ -143,12 +142,18 @@ func computeAboutLayout(dpi int32, presentCount int) (aboutRects, int32) {
 	y += s(aboutStarH) + s(20)
 
 	rowX := (cw - s(aboutRowW)) / 2
-	if presentCount == 0 {
+	if presentCount <= 0 {
 		r.degrade = rectOf(rowX, y, s(aboutRowW), s(aboutDegradeH))
 		y += s(aboutDegradeH)
 	} else {
-		for i := 0; i < 2; i++ {
-			card := rectOf(rowX+int32(i)*(s(aboutCardW)+s(aboutCardGap)), y, s(aboutCardW), s(aboutCardH))
+		n := presentCount
+		if n > 2 {
+			n = 2
+		}
+		cardRowW := int32(n)*s(aboutCardW) + int32(n-1)*s(aboutCardGap)
+		startX := (cw - cardRowW) / 2
+		for i := 0; i < n; i++ {
+			card := rectOf(startX+int32(i)*(s(aboutCardW)+s(aboutCardGap)), y, s(aboutCardW), s(aboutCardH))
 			r.qrCards[i] = card
 			r.qrImgs[i] = rectOf(card.left+s(aboutCardPad), card.top+s(aboutCardPad), s(aboutQRSize), s(aboutQRSize))
 			r.qrCaption[i] = rectOf(card.left, card.top+s(aboutCardPad)+s(aboutQRSize)+s(8), s(aboutCardW), s(16))

@@ -67,22 +67,17 @@ reimburse-cli.exe -in ... -out ... -date issue             # 12306 用开票日�
 
 - 到 [GitHub 仓库](https://github.com/leonsong09/12306-invoice-renamer) 点个 **Star**，或推荐给同样被报销折磨的同事
 - 有 bug 或想要的票据格式，提 Issue 告诉我
-- 请作者喝杯咖啡（完全自愿，不影响任何功能）：微信 / 支付宝收款码将在作者提供后放到
-  `docs/sponsor/wechat.png`、`docs/sponsor/alipay.png`（当前仓库**不含**任何二维码图片）；
-  图片就位前 README 不显示占位图，程序内「关于与支持」窗口自动降级为虚线占位提示，不会裂图。
+- 请作者喝杯咖啡（完全自愿，不影响任何功能）：
 
-<!--
-打赏码图片就位后，取消下面注释即可在 GitHub 展示（建议图片自带白边、宽度 200）：
 <p align="center">
-  <img src="docs/sponsor/wechat.png" width="200" alt="微信赞赏码">
-  &nbsp;&nbsp;&nbsp;
   <img src="docs/sponsor/alipay.png" width="200" alt="支付宝收款码">
 </p>
--->
+
+<p align="center"><sub>支付宝 —— 扫码请作者喝杯咖啡，谢谢！</sub></p>
 
 程序内右上角「★ 关于与支持」提供同样的 Star 入口与打赏码；打赏码缺失或损坏时自动降级为虚线占位提示（不裂图、不崩溃）：
 
-![关于与支持窗口（未内置打赏码时的降级形态）](docs/gui-about.png)
+![关于与支持窗口](docs/gui-about.png)
 
 <details>
 <summary>开发与发布</summary>
