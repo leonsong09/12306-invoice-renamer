@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"unsafe"
+
+	"TrainTicketsTool/internal/processor"
 )
 
 const (
@@ -24,10 +26,14 @@ const (
 )
 
 type settingsV1 struct {
-	InputDir    string `json:"inputDir"`
-	OutputDir   string `json:"outputDir"`
-	GroupByKind bool   `json:"groupByKind"`
-	DateField   string `json:"dateField,omitempty"` // "travel"(默认) | "issue"，仅影响 12306 火车票
+	InputDir     string   `json:"inputDir"`
+	OutputDir    string   `json:"outputDir"`
+	GroupByKind  bool     `json:"groupByKind"`
+	DateField    string   `json:"dateField,omitempty"` // "travel"(默认) | "issue"，仅影响 12306 火车票
+	NamingPreset string   `json:"namingPreset,omitempty"`
+	Prefix       string   `json:"prefix,omitempty"`
+	Reimburser   string   `json:"reimburser,omitempty"`
+	FieldOrder   []string `json:"fieldOrder,omitempty"`
 }
 
 type settingsLoadErrorKind int
@@ -130,11 +136,29 @@ func normalizeSettings(s settingsV1) (settingsV1, error) {
 	if df != "" && df != "travel" && df != "issue" {
 		return settingsV1{}, fmt.Errorf("配置 dateField 无效: %q（可选 travel / issue）", s.DateField)
 	}
+	np := strings.TrimSpace(s.NamingPreset)
+	switch np {
+	case "":
+		np = string(processor.NamingClassic)
+	case string(processor.NamingClassic), string(processor.NamingReimburser), string(processor.NamingCustom):
+	default:
+		return settingsV1{}, fmt.Errorf("配置 namingPreset 无效: %q（可选 classic / reimburser / custom）", s.NamingPreset)
+	}
+	var order []string
+	if len(s.FieldOrder) > 0 {
+		order = processor.NormalizeFieldOrder(s.FieldOrder)
+	} else if np == string(processor.NamingCustom) {
+		order = processor.DefaultFieldOrder()
+	}
 	return settingsV1{
-		InputDir:    inAbs,
-		OutputDir:   outAbs,
-		GroupByKind: s.GroupByKind,
-		DateField:   df,
+		InputDir:     inAbs,
+		OutputDir:    outAbs,
+		GroupByKind:  s.GroupByKind,
+		DateField:    df,
+		NamingPreset: np,
+		Prefix:       strings.TrimSpace(s.Prefix),
+		Reimburser:   strings.TrimSpace(s.Reimburser),
+		FieldOrder:   order,
 	}, nil
 }
 

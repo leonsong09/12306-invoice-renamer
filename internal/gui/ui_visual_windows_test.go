@@ -42,8 +42,8 @@ func rectOverlap(a, b rect) bool {
 	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 }
 
-func TestComputeMainLayoutDefault680x520(t *testing.T) {
-	m := computeMainLayout(680, 520, 96)
+func TestComputeMainLayoutDefault680x580(t *testing.T) {
+	m := computeMainLayout(680, 580, 96)
 
 	if m.card1.left != 16 || m.card1.right != 664 {
 		t.Fatalf("card1 horizontal margins: %+v", m.card1)
@@ -69,11 +69,12 @@ func TestComputeMainLayoutDefault680x520(t *testing.T) {
 	if got := m.statusBar.height(); got != uiStatusH {
 		t.Errorf("status bar height = %d, want %d", got, uiStatusH)
 	}
-	if m.statusBar.bottom != 520 {
-		t.Errorf("status bar bottom = %d, want 520", m.statusBar.bottom)
+	if m.statusBar.bottom != 580 {
+		t.Errorf("status bar bottom = %d, want 580", m.statusBar.bottom)
 	}
-	if got := m.logFrame.height(); got < 140 || got > 180 {
-		t.Errorf("log area height = %d, want within 140..180", got)
+	// 命名行与预览条占用卡片 1 高度后，日志区仍保留约 128px（≈9 行）。
+	if got := m.logFrame.height(); got < 120 || got > 140 {
+		t.Errorf("log area height = %d, want within 120..140", got)
 	}
 	if m.inputBrowse.left != m.inputFrame.right+8 {
 		t.Errorf("browse gap = %d, want 8", m.inputBrowse.left-m.inputFrame.right)
@@ -110,8 +111,8 @@ func TestComputeMainLayoutDefault680x520(t *testing.T) {
 }
 
 func TestComputeMainLayoutMinAndWide(t *testing.T) {
-	// 最小 600×460：不越界、卡片不重叠、日志区仍至少 40px。
-	m := computeMainLayout(600, 460, 96)
+	// 最小 600×540：不越界、卡片不重叠、日志区仍至少 40px。
+	m := computeMainLayout(600, 540, 96)
 	if m.card2.bottom > m.statusBar.top {
 		t.Errorf("card2 bottom %d overlaps status bar top %d", m.card2.bottom, m.statusBar.top)
 	}
@@ -140,7 +141,7 @@ func TestComputeMainLayoutMinAndWide(t *testing.T) {
 
 func TestComputeMainLayoutDPI(t *testing.T) {
 	for _, dpi := range []int32{120, 144} {
-		cw, ch := scalePx(680, dpi), scalePx(520, dpi)
+		cw, ch := scalePx(680, dpi), scalePx(580, dpi)
 		m := computeMainLayout(cw, ch, dpi)
 		if got, want := m.startBtn.height(), scalePx(uiStartH, dpi); got != want {
 			t.Errorf("dpi %d: primary h = %d, want %d", dpi, got, want)
@@ -149,7 +150,7 @@ func TestComputeMainLayoutDPI(t *testing.T) {
 			t.Errorf("dpi %d: secondary h = %d, want %d", dpi, got, want)
 		}
 		// 各分量独立四舍五入，总高度允许 ±2px 取整偏差。
-		if got, want := m.logFrame.height(), scalePx(140, dpi); got < want-2 || got > want+2 {
+		if got, want := m.logFrame.height(), scalePx(128, dpi); got < want-2 || got > want+2 {
 			t.Errorf("dpi %d: log h = %d, want %d±2", dpi, got, want)
 		}
 		if m.statusBar.bottom != ch {
@@ -164,7 +165,7 @@ func TestComputeMainLayoutDPI(t *testing.T) {
 func TestLayoutOptionRowNoOverlap(t *testing.T) {
 	for _, dpi := range []int32{96, 120, 144} {
 		measure := func(s string) int32 { return int32(len([]rune(s))) * scalePx(12, dpi) }
-		for _, size := range [][2]int32{{600, 460}, {680, 520}, {960, 700}} {
+		for _, size := range [][2]int32{{600, 540}, {680, 580}, {960, 700}} {
 			m := computeMainLayout(scalePx(size[0], dpi), scalePx(size[1], dpi), dpi)
 			cb := defaultGroupByKindLabel
 			layoutOptionRow(&m, dpi, measure, &cb)
@@ -181,6 +182,87 @@ func TestLayoutOptionRowNoOverlap(t *testing.T) {
 			if m.groupByKind.right > limit {
 				t.Errorf("dpi %d size %v: checkbox right %d > limit %d", dpi, size, m.groupByKind.right, limit)
 			}
+		}
+	}
+}
+
+func TestLayoutNamingRow(t *testing.T) {
+	for _, dpi := range []int32{96, 120, 144} {
+		for _, size := range [][2]int32{{600, 540}, {680, 580}, {960, 700}} {
+			m := computeMainLayout(scalePx(size[0], dpi), scalePx(size[1], dpi), dpi)
+			limit := m.card1.right - scalePx(uiCardPad, dpi)
+			for name, r := range map[string]rect{
+				"labelNaming": m.labelNaming, "reimburser": m.reimburserFrame, "prefix": m.prefixFrame,
+				"preset": m.presetFrame, "customBtn": m.customFieldsBtn, "preview": m.previewBar,
+			} {
+				if !rectInside(r, m.card1) {
+					t.Errorf("dpi %d size %v: %s %+v outside card1 %+v", dpi, size, name, r, m.card1)
+				}
+			}
+			if m.reimburserFrame.right > m.prefixFrame.left ||
+				m.prefixFrame.right > m.presetFrame.left ||
+				m.presetFrame.right > m.customFieldsBtn.left {
+				t.Errorf("dpi %d size %v: naming controls overlap: %+v %+v %+v %+v",
+					dpi, size, m.reimburserFrame, m.prefixFrame, m.presetFrame, m.customFieldsBtn)
+			}
+			if m.customFieldsBtn.right > limit {
+				t.Errorf("dpi %d size %v: custom button right %d > limit %d", dpi, size, m.customFieldsBtn.right, limit)
+			}
+			if m.reimburserFrame.width() < scalePx(96, dpi) || m.prefixFrame.width() < scalePx(104, dpi) || m.presetFrame.width() < scalePx(104, dpi) {
+				t.Errorf("dpi %d size %v: naming control too narrow: %d/%d/%d",
+					dpi, size, m.reimburserFrame.width(), m.prefixFrame.width(), m.presetFrame.width())
+			}
+			if m.previewBar.left != m.inputFrame.left {
+				t.Errorf("dpi %d size %v: preview left %d != field left %d", dpi, size, m.previewBar.left, m.inputFrame.left)
+			}
+			if m.previewBar.right != limit {
+				t.Errorf("dpi %d size %v: preview right %d != limit %d", dpi, size, m.previewBar.right, limit)
+			}
+			if m.previewBar.top < m.reimburserFrame.bottom+scalePx(4, dpi) {
+				t.Errorf("dpi %d size %v: preview overlaps naming row", dpi, size)
+			}
+			if m.previewBar.bottom+scalePx(uiCardPad, dpi) > m.card1.bottom {
+				t.Errorf("dpi %d size %v: preview overflows card1 bottom", dpi, size)
+			}
+		}
+	}
+}
+
+func TestComputeCustomFieldsLayout(t *testing.T) {
+	for _, dpi := range []int32{96, 120, 144} {
+		rc, h := computeCustomFieldsLayout(dpi)
+		if h != scalePx(customFieldsClientH, dpi) {
+			t.Errorf("dpi %d: client height = %d, want %d", dpi, h, scalePx(customFieldsClientH, dpi))
+		}
+		client := rectOf(0, 0, scalePx(customFieldsClientW, dpi), h)
+		for name, r := range map[string]rect{
+			"subtitle": rc.subtitle, "up": rc.up, "down": rc.down, "reset": rc.reset,
+			"ok": rc.ok, "cancel": rc.cancel,
+			"preview0": rc.previews[0], "preview1": rc.previews[1], "preview2": rc.previews[2],
+		} {
+			if !rectInside(r, client) {
+				t.Errorf("dpi %d: %s %+v outside dialog %+v", dpi, name, r, client)
+			}
+		}
+		for i := 0; i < 9; i++ {
+			if !rectInside(rc.list[i], client) {
+				t.Errorf("dpi %d: row %d outside dialog", dpi, i)
+			}
+			if i > 0 && rc.list[i].top < rc.list[i-1].bottom {
+				t.Errorf("dpi %d: row %d overlaps previous row", dpi, i)
+			}
+		}
+		if rc.list[8].bottom > rc.previews[0].top {
+			t.Errorf("dpi %d: previews overlap field list", dpi)
+		}
+		if rc.previews[2].bottom > rc.ok.top {
+			t.Errorf("dpi %d: buttons overlap previews", dpi)
+		}
+		if rc.up.left < rc.list[0].right || rc.reset.bottom > rc.ok.top {
+			t.Errorf("dpi %d: action column overlaps list/buttons", dpi)
+		}
+		if rc.ok.right > client.right || rc.cancel.left < client.left {
+			t.Errorf("dpi %d: bottom buttons outside dialog", dpi)
 		}
 	}
 }

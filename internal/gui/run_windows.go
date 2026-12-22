@@ -31,6 +31,10 @@ type startPaths struct {
 	outputDir    string
 	groupByKind  bool
 	dateField    string // "" / "travel" / "issue"
+	namingPreset string
+	prefix       string
+	reimburser   string
+	fieldOrder   []string
 	settingsPath string
 	firstRun     bool
 }
@@ -59,6 +63,10 @@ func loadStartPaths() (startPaths, error) {
 			outputDir:    s.OutputDir,
 			groupByKind:  s.GroupByKind,
 			dateField:    s.DateField,
+			namingPreset: s.NamingPreset,
+			prefix:       s.Prefix,
+			reimburser:   s.Reimburser,
+			fieldOrder:   s.FieldOrder,
 			settingsPath: cfgPath,
 			firstRun:     false,
 		}, nil

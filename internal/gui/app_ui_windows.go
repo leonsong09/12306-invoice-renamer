@@ -3,6 +3,7 @@
 package gui
 
 import (
+	"TrainTicketsTool/internal/invoice"
 	"TrainTicketsTool/internal/processor"
 	"errors"
 	"fmt"
@@ -27,15 +28,19 @@ const (
 	uiBtnGap      int32 = 8
 	uiOptGap      int32 = 12
 	uiOptH        int32 = 24
-	uiCard1H      int32 = 170
+	uiNameGap     int32 = 8
+	uiPreviewGap  int32 = 8
+	uiPreviewH    int32 = 24
+	uiCustomBtnW  int32 = 96
+	uiCard1H      int32 = 242
 	uiStartW      int32 = 112
 	uiStartH      int32 = 36
 	uiLogGap      int32 = 12
 	uiStatusH     int32 = 30
 	uiMinW        int32 = 600
-	uiMinH        int32 = 460
+	uiMinH        int32 = 540
 	uiDefaultW    int32 = 680
-	uiDefaultH    int32 = 520
+	uiDefaultH    int32 = 580
 	uiMaxContentW int32 = 960
 	uiAboutBtnW   int32 = 116
 	uiAboutBtnH   int32 = 28
@@ -95,6 +100,12 @@ type mainRects struct {
 	dateTravel         rect
 	dateIssue          rect
 	groupByKind        rect
+	labelNaming        rect
+	reimburserFrame    rect
+	prefixFrame        rect
+	presetFrame        rect
+	customFieldsBtn    rect
+	previewBar         rect
 	card2              rect
 	logTitle           rect
 	logHelper          rect
@@ -157,8 +168,37 @@ func computeMainLayout(clientW, clientH, dpi int32) mainRects {
 	m.dateIssue = rectOf(fieldX+s(148), optY, s(72), s(uiOptH))
 	m.groupByKind = rectOf(fieldX+s(240), optY, cx+cw-pad-(fieldX+s(240)), s(uiOptH))
 
+	// 命名行：报销人 / 前缀 / 命名格式下拉 / 自定义字段…（全部从字段列对齐）
+	nameY := optY + s(uiOptH) + s(uiNameGap)
+	rightLimit := cx + cw - pad
+	gap := s(uiBtnGap)
+	m.labelNaming = rectOf(cx+pad, nameY, s(uiLabelW), s(uiRowH))
+	avail := rightLimit - fieldX - 3*gap - s(uiCustomBtnW)
+	if avail < s(200) {
+		avail = s(200)
+	}
+	reimbW := clampI32(avail*30/100, s(96), s(180))
+	prefixW := clampI32(avail*35/100, s(104), s(240))
+	comboW := avail - reimbW - prefixW
+	if comboW < s(104) {
+		comboW = s(104)
+	}
+	if comboW > s(240) {
+		comboW = s(240)
+	}
+	m.reimburserFrame = rectOf(fieldX, nameY, reimbW, s(uiRowH))
+	m.prefixFrame = rectOf(m.reimburserFrame.right+gap, nameY, prefixW, s(uiRowH))
+	m.presetFrame = rectOf(m.prefixFrame.right+gap, nameY, comboW, s(uiRowH))
+	m.customFieldsBtn = rectOf(m.presetFrame.right+gap, nameY, s(uiCustomBtnW), s(uiRowH))
+
+	// 实时预览条：与字段列左对齐，横跨到卡片右内边距。
+	previewY := nameY + s(uiRowH) + s(uiPreviewGap)
+	m.previewBar = rectOf(fieldX, previewY, rightLimit-fieldX, s(uiPreviewH))
+	// 卡片 1 高度由内容实际占用推导，避免各分量独立取整后在 125%/150% DPI 溢出。
+	m.card1.bottom = m.previewBar.bottom + pad
+
 	// 卡片 2：处理日志 + 主按钮
-	y2 := y + s(uiCard1H) + s(uiGap)
+	y2 := m.card1.bottom + s(uiGap)
 	statusH := s(uiStatusH)
 	bottom := clientH - statusH - s(uiGap)
 	minCard2H := pad*2 + s(uiStartH) + s(uiLogGap) + s(40)
@@ -246,6 +286,15 @@ func (a *app) onCreate(hwnd syscall.Handle) error {
 	a.dateTravel = createRadioWithStyle(hwnd, idDateTravel, "乘车/出行日期（推荐）", 0, 0, 10, 10, true, wsGroup)
 	a.dateIssue = createRadio(hwnd, idDateIssue, "开票日期", 0, 0, 10, 10, false)
 	a.groupByKind = createCheckbox(hwnd, idGroupByKind, defaultGroupByKindLabel, 0, 0, 10, 10, a.startGroupByKind)
+	a.reimburserEdit = createEdit(hwnd, idReimburserEdit, 0, 0, 10, 10)
+	setEditCueBanner(a.reimburserEdit, "报销人（可选）")
+	a.prefixEdit = createEdit(hwnd, idPrefixEdit, 0, 0, 10, 10)
+	setEditCueBanner(a.prefixEdit, "前缀，如 2026差旅")
+	a.presetCombo = createComboBox(hwnd, idPresetCombo, 0, 0, 10, 10)
+	for _, opt := range presetOptions {
+		comboAddString(a.presetCombo, opt.label)
+	}
+	a.customFieldsBtn = createOwnerButton(hwnd, idCustomFieldsBtn, "自定义字段…", btnSecondary, colCard, a.fonts.button, rectOf(0, 0, 10, 10))
 	a.startButton = createOwnerButton(hwnd, idStartButton, "开始整理", btnPrimary, colCard, a.fonts.button, rectOf(0, 0, 10, 10))
 	// 收口日期单选框的 WS_GROUP 方向键组（组界到下一个 WS_GROUP 控件为止）。
 	addWindowStyle(a.startButton, wsGroup)
@@ -253,8 +302,9 @@ func (a *app) onCreate(hwnd syscall.Handle) error {
 	a.logEdit = createLogEdit(hwnd, idLogEdit, 0, 0, 10, 10)
 
 	a.applyFonts()
-	// 视觉上的 Tab 顺序固定为任务流：输入 → 浏览 → 输出 → 浏览 → 日期 → 分类 → 开始整理 → 关于与支持。
-	setTabOrder(a.inputEdit, a.inputBrowse, a.outputEdit, a.outputBrowse, a.dateTravel, a.dateIssue, a.groupByKind, a.startButton, a.aboutButton)
+	// 视觉上的 Tab 顺序固定为任务流：输入 → 浏览 → 输出 → 浏览 → 日期 → 分类 → 报销人 → 前缀 → 命名格式 → 自定义字段 → 开始整理 → 关于与支持。
+	setTabOrder(a.inputEdit, a.inputBrowse, a.outputEdit, a.outputBrowse, a.dateTravel, a.dateIssue, a.groupByKind,
+		a.reimburserEdit, a.prefixEdit, a.presetCombo, a.customFieldsBtn, a.startButton, a.aboutButton)
 
 	a.status = statusState{kind: stIdle, text: "选择目录后点击开始"}
 	a.layout()
@@ -273,9 +323,13 @@ func (a *app) applyFonts() {
 	setControlFont(a.dateTravel, a.fonts.body)
 	setControlFont(a.dateIssue, a.fonts.body)
 	setControlFont(a.groupByKind, a.fonts.body)
+	setControlFont(a.reimburserEdit, a.fonts.body)
+	setControlFont(a.prefixEdit, a.fonts.body)
+	setControlFont(a.presetCombo, a.fonts.body)
 	setControlFont(a.logEdit, a.fonts.mono)
 	setButtonFont(a.inputBrowse, a.fonts.button)
 	setButtonFont(a.outputBrowse, a.fonts.button)
+	setButtonFont(a.customFieldsBtn, a.fonts.button)
 	setButtonFont(a.startButton, a.fonts.button)
 	setButtonFont(a.aboutButton, a.fonts.button)
 }
@@ -322,6 +376,10 @@ func (a *app) layout() {
 	move(a.dateTravel, m.dateTravel)
 	move(a.dateIssue, m.dateIssue)
 	move(a.groupByKind, m.groupByKind)
+	move(a.reimburserEdit, m.reimburserFrame.inset(s(uiEditInsetX), s(uiEditInsetY)))
+	move(a.prefixEdit, m.prefixFrame.inset(s(uiEditInsetX), s(uiEditInsetY)))
+	moveCombo(a.presetCombo, m.presetFrame, s(220))
+	move(a.customFieldsBtn, m.customFieldsBtn)
 	move(a.startButton, m.startBtn)
 	move(a.aboutButton, m.aboutBtn)
 	move(a.logEdit, m.logFrame.inset(s(uiLogInsetX), s(uiLogInsetY)))
@@ -388,8 +446,12 @@ func (a *app) paintMain(c *uiCanvas) {
 	c.drawText("输入目录", a.fonts.body, colTextSub, m.labelInput, labelFlags)
 	c.drawText("输出目录", a.fonts.body, colTextSub, m.labelOutput, labelFlags)
 	c.drawText("日期口径", a.fonts.body, colTextSub, m.labelDate, labelFlags)
+	c.drawText("命名", a.fonts.body, colTextSub, m.labelNaming, labelFlags)
 	a.paintFieldFrame(c, m.inputFrame, a.focusedField == 1)
 	a.paintFieldFrame(c, m.outputFrame, a.focusedField == 2)
+	a.paintFieldFrame(c, m.reimburserFrame, a.focusedField == 3)
+	a.paintFieldFrame(c, m.prefixFrame, a.focusedField == 4)
+	a.paintPreviewBar(c, m)
 
 	// 卡片 2：处理日志 + 主按钮
 	c.strokeRoundRect(m.card2.left, m.card2.top, m.card2.width(), m.card2.height(), s(uiCardRadius), colCard, colBorder)
@@ -413,6 +475,50 @@ func (a *app) paintFieldFrame(c *uiCanvas, frame rect, focused bool) {
 		border = colPrimary
 	}
 	c.strokeRoundRect(frame.left, frame.top, frame.width(), frame.height(), s(uiFieldRadius), fill, border)
+}
+
+// paintPreviewBar 画命名实时预览条（浅灰底）：文案随输入/下拉选择即时变化。
+func (a *app) paintPreviewBar(c *uiCanvas, m mainRects) {
+	s := func(v int32) int32 { return scalePx(v, a.dpi) }
+	bar := m.previewBar
+	c.strokeRoundRect(bar.left, bar.top, bar.width(), bar.height(), s(uiFieldRadius), colSubtle, colBorder)
+	naming := a.namingConfigFromEdits()
+	text, warn := buildMainPreview(naming, a.currentDateField())
+	col := colTextSub
+	if warn {
+		col = colWarningText
+	}
+	c.drawText("预览："+text, a.fonts.small, col, bar.inset(s(8), 0), dtLeft|dtVCenter|dtSingleLine|dtNoPrefix|dtEndEllipsis)
+}
+
+func (a *app) currentDateField() invoice.DateField {
+	if a.dateIssue != 0 && isChecked(a.dateIssue) && !isChecked(a.dateTravel) {
+		return invoice.DateFieldIssue
+	}
+	return invoice.DateFieldTravel
+}
+
+// namingConfigFromEdits 汇总主窗命名控件；控件尚未创建时返回安全默认值（经典命名）。
+func (a *app) namingConfigFromEdits() processor.NamingConfig {
+	reimb, _ := getWindowText(a.reimburserEdit)
+	prefix, _ := getWindowText(a.prefixEdit)
+	preset := presetFromIndex(comboGetCurSel(a.presetCombo))
+	return namingConfigFromParts(preset, prefix, reimb, processor.NormalizeFieldOrder(a.namingFields))
+}
+
+// openCustomFields 打开「自定义命名字段」模态弹窗；确定后自动切换为自定义档位。
+func (a *app) openCustomFields(hwnd syscall.Handle) {
+	naming := a.namingConfigFromEdits()
+	if naming.Preset != processor.NamingCustom {
+		naming.Preset = processor.NamingCustom
+	}
+	openCustomFieldsWindow(hwnd, naming, a.currentDateField(), func(order []string) {
+		a.namingFields = processor.NormalizeFieldOrder(order)
+		comboSetCurSel(a.presetCombo, presetIndex(string(processor.NamingCustom)))
+		if a.hwnd != 0 {
+			invalidateRect(a.hwnd, nil)
+		}
+	})
 }
 
 // paintStatusBar 底部 30px 浅底状态条：左状态图标 + 文案，右进度条 / 百分比。
@@ -579,6 +685,21 @@ func (a *app) applyInitialPaths() {
 		sendMessage(a.dateTravel, bmSetCheck, 0, 0)
 		sendMessage(a.dateIssue, bmSetCheck, bstChecked, 0)
 	}
+	setWindowText(a.reimburserEdit, a.startReimburser)
+	setWindowText(a.prefixEdit, a.startPrefix)
+	comboSetCurSel(a.presetCombo, presetIndex(a.startNamingPreset))
+}
+
+// moveCombo 摆放下拉框：传入高度为展开列表高度，关闭态高度由字体决定，需垂直居中。
+func moveCombo(h syscall.Handle, r rect, dropH int32) {
+	if h == 0 {
+		return
+	}
+	top := r.top
+	if ih := int32(sendMessage(h, cbGetItemHeight, 0xFFFFFFFF, 0)); ih > 0 && ih < r.height() {
+		top = r.top + (r.height()-ih)/2
+	}
+	procMoveWindow.Call(uintptr(h), uintptr(r.left), uintptr(top), uintptr(r.width()), uintptr(dropH), 1)
 }
 
 func (a *app) onCommand(hwnd syscall.Handle, wParam uintptr) {
@@ -597,6 +718,8 @@ func (a *app) onCommand(hwnd syscall.Handle, wParam uintptr) {
 		}
 	case idStartButton:
 		a.startProcessing(hwnd)
+	case idCustomFieldsBtn:
+		a.openCustomFields(hwnd)
 	case idAboutButton:
 		openAboutWindow(hwnd)
 	default:
@@ -843,7 +966,16 @@ func (a *app) handleFirstRun(hwnd syscall.Handle) error {
 	if err := promptCreateMissingDefaultDirs(hwnd, a.startInputDir, a.startOutputDir); err != nil {
 		return err
 	}
-	if err := saveSettingsAtomic(a.settingsPath, settingsV1{InputDir: a.startInputDir, OutputDir: a.startOutputDir, GroupByKind: a.startGroupByKind, DateField: a.startDateField}); err != nil {
+	if err := saveSettingsAtomic(a.settingsPath, settingsV1{
+		InputDir:     a.startInputDir,
+		OutputDir:    a.startOutputDir,
+		GroupByKind:  a.startGroupByKind,
+		DateField:    a.startDateField,
+		NamingPreset: a.startNamingPreset,
+		Prefix:       a.startPrefix,
+		Reimburser:   a.startReimburser,
+		FieldOrder:   a.startFieldOrder,
+	}); err != nil {
 		showErrorBox("保存设置失败", "无法保存设置文件：\n"+a.settingsPath+"\n\n请确认程序所在文件夹可写，或把程序移动到有写入权限的文件夹后重试。\n\n详细信息："+err.Error())
 	}
 	return nil
@@ -860,7 +992,7 @@ func (a *app) buildConfigFromEdits() (processor.Config, error) {
 		showErrorBox("读取输出目录失败", "无法读取输入框内容，请重新打开程序后再试。\n\n详细信息："+err.Error())
 		return processor.Config{}, err
 	}
-	cfg, err := buildConfig(inputDir, outputDir, isChecked(a.dateTravel), isChecked(a.groupByKind))
+	cfg, err := buildConfig(inputDir, outputDir, isChecked(a.dateTravel), isChecked(a.groupByKind), a.namingConfigFromEdits())
 	if err != nil {
 		title, body := friendlyConfigError(err)
 		showErrorBox(title, body)
@@ -877,7 +1009,17 @@ func (a *app) ensureDirsForRun(hwnd syscall.Handle, cfg processor.Config) error 
 }
 
 func (a *app) saveSettingsFromConfig(cfg processor.Config) {
-	if err := saveSettingsAtomic(a.settingsPath, settingsV1{InputDir: cfg.InputDir, OutputDir: cfg.OutputDir, GroupByKind: cfg.GroupByKind, DateField: cfg.DateField.String()}); err != nil {
+	s := settingsV1{
+		InputDir:     cfg.InputDir,
+		OutputDir:    cfg.OutputDir,
+		GroupByKind:  cfg.GroupByKind,
+		DateField:    cfg.DateField.String(),
+		NamingPreset: string(cfg.Naming.Preset),
+		Prefix:       cfg.Naming.Prefix,
+		Reimburser:   cfg.Naming.Reimburser,
+		FieldOrder:   cfg.Naming.FieldOrder,
+	}
+	if err := saveSettingsAtomic(a.settingsPath, s); err != nil {
 		showErrorBox("保存设置失败", "本次设置未能保存（不影响本次整理）：\n"+a.settingsPath+"\n\n请确认程序所在文件夹可写。\n\n详细信息："+err.Error())
 	}
 }
@@ -895,7 +1037,7 @@ func (a *app) trySaveSettingsFromEdits(hwnd syscall.Handle) {
 		return
 	}
 
-	cfg, err := buildConfig(inputDir, outputDir, isChecked(a.dateTravel), isChecked(a.groupByKind))
+	cfg, err := buildConfig(inputDir, outputDir, isChecked(a.dateTravel), isChecked(a.groupByKind), a.namingConfigFromEdits())
 	if err != nil {
 		return
 	}
@@ -968,5 +1110,9 @@ func (a *app) onMainLeftDown(lParam uintptr) {
 		procSetFocus.Call(uintptr(a.inputEdit))
 	case a.rc.outputFrame.contains(x, y):
 		procSetFocus.Call(uintptr(a.outputEdit))
+	case a.rc.reimburserFrame.contains(x, y):
+		procSetFocus.Call(uintptr(a.reimburserEdit))
+	case a.rc.prefixFrame.contains(x, y):
+		procSetFocus.Call(uintptr(a.prefixEdit))
 	}
 }

@@ -64,6 +64,11 @@ const (
 	idLogEdit      = 1008
 	idGroupByKind  = 1009
 	idAboutButton  = 1010
+
+	idReimburserEdit  = 1011
+	idPrefixEdit      = 1012
+	idPresetCombo     = 1013
+	idCustomFieldsBtn = 1014
 )
 
 type app struct {
@@ -85,6 +90,12 @@ type app struct {
 	settingsPath     string
 	firstRun         bool
 
+	startNamingPreset string
+	startPrefix       string
+	startReimburser   string
+	startFieldOrder   []string
+	namingFields      []string
+
 	iconBig   syscall.Handle
 	iconSmall syscall.Handle
 
@@ -98,6 +109,11 @@ type app struct {
 	startButton  syscall.Handle
 	logEdit      syscall.Handle
 	aboutButton  syscall.Handle
+
+	reimburserEdit  syscall.Handle
+	prefixEdit      syscall.Handle
+	presetCombo     syscall.Handle
+	customFieldsBtn syscall.Handle
 
 	outputUserPicked     bool
 	suppressOutputChange bool
@@ -125,6 +141,11 @@ func newApp(paths startPaths) *app {
 		startOutputDir:    paths.outputDir,
 		startGroupByKind:  paths.groupByKind,
 		startDateField:    paths.dateField,
+		startNamingPreset: paths.namingPreset,
+		startPrefix:       paths.prefix,
+		startReimburser:   paths.reimburser,
+		startFieldOrder:   paths.fieldOrder,
+		namingFields:      processor.NormalizeFieldOrder(paths.fieldOrder),
 		settingsPath:      paths.settingsPath,
 		firstRun:          paths.firstRun,
 		defaultOutputPath: filepath.Join(filepath.Dir(paths.settingsPath), defaultOutputDirName),
@@ -192,14 +213,35 @@ func wndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 			case idOutputEdit:
 				a.focusedField = 2
 				invalidateRect(hwnd, nil)
+			case idReimburserEdit:
+				a.focusedField = 3
+				invalidateRect(hwnd, nil)
+			case idPrefixEdit:
+				a.focusedField = 4
+				invalidateRect(hwnd, nil)
 			}
 			return 0
 		case enKillFocus:
-			if loword(wParam) == idInputEdit || loword(wParam) == idOutputEdit {
+			switch loword(wParam) {
+			case idInputEdit, idOutputEdit, idReimburserEdit, idPrefixEdit:
 				a.focusedField = 0
 				invalidateRect(hwnd, nil)
 			}
 			return 0
+		case enChange:
+			if loword(wParam) == idReimburserEdit || loword(wParam) == idPrefixEdit {
+				invalidateRect(hwnd, &a.rc.previewBar)
+			}
+			return 0
+		case cbnSelChange:
+			if loword(wParam) == idPresetCombo {
+				invalidateRect(hwnd, &a.rc.previewBar)
+			}
+			return 0
+		case bnClicked:
+			if loword(wParam) == idDateTravel || loword(wParam) == idDateIssue {
+				invalidateRect(hwnd, &a.rc.previewBar)
+			}
 		}
 		// 输出目录被手动键入时，视为用户自选，后续不再自动覆盖。
 		if loword(wParam) == idOutputEdit && hiword(wParam) == enChange && !a.suppressOutputChange {

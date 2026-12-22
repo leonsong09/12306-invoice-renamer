@@ -141,6 +141,11 @@ const (
 	// EN_CHANGE：EDIT 文本变化通知（HIWORD(wParam)）。
 	enChange = 0x0300
 
+	// 按钮/复选框与下拉框通知码（HIWORD(wParam)）。
+	bnClicked    = 0x0000
+	bnSetFocus   = 0x0006
+	cbnSelChange = 0x0001
+
 	// 命令 ID：Esc 经 IsDialogMessage 映射为 IDCANCEL。
 	idCancel = 2
 

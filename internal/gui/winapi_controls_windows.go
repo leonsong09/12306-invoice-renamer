@@ -137,3 +137,44 @@ func setEditCueBanner(hwnd syscall.Handle, text string) {
 	p, _ := syscall.UTF16PtrFromString(text)
 	sendMessage(hwnd, emSetCueBanner, 1, uintptr(unsafe.Pointer(p)))
 }
+
+const (
+	cbsDropdownList = 0x0003
+	cbAddString     = 0x0143
+	cbGetCurSel     = 0x0147
+	cbSetCurSel     = 0x014E
+	cbGetItemHeight = 0x0154
+)
+
+// createComboBox 创建下拉列表（CBS_DROPDOWNLIST）：本体高度由字体决定，
+// MoveWindow 的高度表示展开后的列表高度。
+func createComboBox(parent syscall.Handle, id int, x, y, w, h int32) syscall.Handle {
+	style := uint32(wsChild | wsVisible | wsTabStop | wsVScroll | cbsDropdownList)
+	return createControl("COMBOBOX", "", style, x, y, w, h, parent, id)
+}
+
+func comboAddString(hwnd syscall.Handle, text string) {
+	if hwnd == 0 {
+		return
+	}
+	p, _ := syscall.UTF16PtrFromString(text)
+	sendMessage(hwnd, cbAddString, 0, uintptr(unsafe.Pointer(p)))
+}
+
+func comboGetCurSel(hwnd syscall.Handle) int {
+	if hwnd == 0 {
+		return -1
+	}
+	r := sendMessage(hwnd, cbGetCurSel, 0, 0)
+	if uint32(r) == 0xFFFFFFFF {
+		return -1
+	}
+	return int(int32(r))
+}
+
+func comboSetCurSel(hwnd syscall.Handle, idx int) {
+	if hwnd == 0 {
+		return
+	}
+	sendMessage(hwnd, cbSetCurSel, uintptr(idx), 0)
+}

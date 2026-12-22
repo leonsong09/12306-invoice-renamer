@@ -41,7 +41,7 @@ func (w *worker) report(p processor.Progress) {
 	}
 }
 
-func buildConfig(inputDir string, outputDir string, useTravelDate bool, groupByKind bool) (processor.Config, error) {
+func buildConfig(inputDir string, outputDir string, useTravelDate bool, groupByKind bool, naming processor.NamingConfig) (processor.Config, error) {
 	if err := validateRequiredText(inputDir, "输入目录"); err != nil {
 		return processor.Config{}, err
 	}
@@ -72,5 +72,6 @@ func buildConfig(inputDir string, outputDir string, useTravelDate bool, groupByK
 		OutputDir:   outAbs,
 		DateField:   field,
 		GroupByKind: groupByKind,
+		Naming:      naming,
 	}, nil
 }

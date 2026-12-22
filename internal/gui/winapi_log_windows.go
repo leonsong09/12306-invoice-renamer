@@ -48,6 +48,10 @@ func disableControls(a *app, disabled bool) {
 	enableWindow(a.dateTravel, enable)
 	enableWindow(a.dateIssue, enable)
 	enableWindow(a.groupByKind, enable)
+	enableWindow(a.reimburserEdit, enable)
+	enableWindow(a.prefixEdit, enable)
+	enableWindow(a.presetCombo, enable)
+	enableWindow(a.customFieldsBtn, enable)
 	enableWindow(a.startButton, enable)
 	enableWindow(a.aboutButton, enable)
 	if a.hwnd != 0 {

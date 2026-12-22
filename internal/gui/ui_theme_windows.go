@@ -113,6 +113,16 @@ func min32(a, b int32) int32 {
 	return b
 }
 
+func clampI32(v, lo, hi int32) int32 {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
 func max32(a, b int32) int32 {
 	if a > b {
 		return a
