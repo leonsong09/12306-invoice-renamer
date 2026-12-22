@@ -179,6 +179,7 @@ const (
 	bsDefPushButton   = 0x00000001
 	bsAutoRadioButton = 0x00000009
 	bsAutoCheckBox    = 0x00000003
+	bsNotify          = 0x00004000 // BS_NOTIFY：让复选框发送 BN_SETFOCUS/BN_KILLFOCUS
 
 	ssBitmap = 0x0000000E
 	ssCenter = 0x00000001

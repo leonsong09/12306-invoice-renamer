@@ -35,7 +35,6 @@ const (
 	idCfDown                    = 2104
 	idCfReset                   = 2105
 	idCfFieldBase               = 2110
-	cfDefaultActionWidth        = 140
 )
 
 type customFieldsRects struct {
@@ -85,6 +84,7 @@ type customFieldsState struct {
 	dpi         int32
 	fonts       uiFonts
 	brushes     uiBrushes
+	selBrush    syscall.Handle
 	rc          customFieldsRects
 
 	order   []string
@@ -97,6 +97,8 @@ type customFieldsState struct {
 	reset  syscall.Handle
 	ok     syscall.Handle
 	cancel syscall.Handle
+
+	iconBig, iconSmall syscall.Handle
 
 	naming    processor.NamingConfig
 	dateField invoice.DateField
@@ -235,8 +237,10 @@ func customFieldsWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr
 
 func (st *customFieldsState) build() {
 	st.dpi = windowDPI(st.hwnd)
+	st.iconBig, st.iconSmall = loadAppIcons(st.hwnd)
 	st.fonts = createUiFonts(st.dpi)
 	st.brushes = createUiBrushes()
+	st.selBrush = createSolidBrush(colPrimarySoft)
 	st.layoutChildren()
 }
 
@@ -349,7 +353,7 @@ func (st *customFieldsState) onCommand(id, code int) {
 			st.onOK(order)
 		}
 		st.requestClose()
-	case id == idCfCancel:
+	case id == idCfCancel || id == idCancel:
 		st.requestClose()
 	}
 }
@@ -405,6 +409,12 @@ func (st *customFieldsState) onDpiChanged(wParam, lParam uintptr) {
 func (st *customFieldsState) ctlColor(msg uint32, hdc, ctrlHwnd uintptr) uintptr {
 	if hdc == 0 {
 		return 0
+	}
+	// 选中行复选框用浅蓝底画刷，避免原生控件背景把父窗口绘制的高亮整块盖白。
+	if st.sel >= 0 && st.sel < len(st.boxes) && ctrlHwnd == uintptr(st.boxes[st.sel]) && st.selBrush != 0 {
+		procSetTextColor.Call(hdc, uintptr(colText.colorRef()))
+		procSetBkColor.Call(hdc, uintptr(colPrimarySoft.colorRef()))
+		return uintptr(st.selBrush)
 	}
 	procSetTextColor.Call(hdc, uintptr(colText.colorRef()))
 	procSetBkColor.Call(hdc, uintptr(colCanvas.colorRef()))
@@ -462,6 +472,12 @@ func (st *customFieldsState) paint(c *uiCanvas) {
 func (st *customFieldsState) cleanup() {
 	st.fonts.destroy()
 	st.brushes.destroy()
+	if st.selBrush != 0 {
+		deleteGdiObject(st.selBrush)
+		st.selBrush = 0
+	}
+	destroyAppIcons(st.iconBig, st.iconSmall)
+	st.iconBig, st.iconSmall = 0, 0
 	if activeCustomFieldsState == st {
 		activeCustomFieldsState = nil
 	}

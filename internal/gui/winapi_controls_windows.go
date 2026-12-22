@@ -102,7 +102,7 @@ func createRadioWithStyle(parent syscall.Handle, id int, text string, x, y, w, h
 }
 
 func createCheckbox(parent syscall.Handle, id int, text string, x, y, w, h int32, checked bool) syscall.Handle {
-	style := uint32(wsChild | wsVisible | wsTabStop | bsAutoCheckBox)
+	style := uint32(wsChild | wsVisible | wsTabStop | bsAutoCheckBox | bsNotify)
 	hwnd := createControl("BUTTON", text, style, x, y, w, h, parent, id)
 	if checked {
 		sendMessage(hwnd, bmSetCheck, bstChecked, 0)

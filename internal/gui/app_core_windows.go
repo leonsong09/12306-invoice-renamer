@@ -17,7 +17,7 @@ const (
 	repoStarURL = repoURL
 
 	// devDisplayVersion 是本地 dev 构建（version.Version=="dev"）时标题展示的版本线。
-	devDisplayVersion = "v0.2.x"
+	devDisplayVersion = "v0.3.0"
 
 	timerID          = 1
 	uiPollIntervalMs = 100
@@ -79,7 +79,7 @@ type app struct {
 	brushes uiBrushes
 	rc      mainRects
 
-	focusedField int // 0 无 / 1 输入目录 / 2 输出目录
+	focusedField int // 0 无 / 1 输入目录 / 2 输出目录 / 3 报销人 / 4 前缀
 	logHint      bool
 	status       statusState
 
@@ -232,6 +232,10 @@ func wndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 			if loword(wParam) == idReimburserEdit || loword(wParam) == idPrefixEdit {
 				invalidateRect(hwnd, &a.rc.previewBar)
 			}
+			// 输出目录被手动键入时，视为用户自选，后续不再自动覆盖。
+			if loword(wParam) == idOutputEdit && !a.suppressOutputChange {
+				a.outputUserPicked = true
+			}
 			return 0
 		case cbnSelChange:
 			if loword(wParam) == idPresetCombo {
@@ -242,10 +246,6 @@ func wndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 			if loword(wParam) == idDateTravel || loword(wParam) == idDateIssue {
 				invalidateRect(hwnd, &a.rc.previewBar)
 			}
-		}
-		// 输出目录被手动键入时，视为用户自选，后续不再自动覆盖。
-		if loword(wParam) == idOutputEdit && hiword(wParam) == enChange && !a.suppressOutputChange {
-			a.outputUserPicked = true
 		}
 		a.onCommand(hwnd, wParam)
 		return 0
@@ -265,6 +265,11 @@ func wndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 			return defWindowProc(hwnd, msg, wParam, lParam)
 		}
 		return a.handleMainMessage(hwnd, msg, wParam, lParam)
+	case wmClose:
+		if a := getApp(hwnd); a != nil {
+			a.saveSettingsFromEditsQuiet()
+		}
+		return defWindowProc(hwnd, msg, wParam, lParam)
 	case wmDestroy:
 		a := getApp(hwnd)
 		if a != nil {

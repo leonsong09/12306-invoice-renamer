@@ -76,13 +76,17 @@ func TestLoadSettingsNamingFields(t *testing.T) {
 	}
 }
 
-func TestNormalizeSettingsInvalidNaming(t *testing.T) {
+func TestNormalizeSettingsUnknownNamingPreset(t *testing.T) {
 	bad := settingsV1{NamingPreset: "weird", InputDir: "a", OutputDir: "b"}
-	if _, err := normalizeSettings(bad); err == nil {
-		t.Fatal("invalid namingPreset should be rejected")
+	n, err := normalizeSettings(bad)
+	if err != nil {
+		t.Fatalf("unknown namingPreset should normalize to classic, got err=%v", err)
+	}
+	if n.NamingPreset != string(processor.NamingClassic) {
+		t.Fatalf("unknown namingPreset normalized to %q, want classic", n.NamingPreset)
 	}
 	ok := settingsV1{NamingPreset: "custom", InputDir: "a", OutputDir: "b"}
-	n, err := normalizeSettings(ok)
+	n, err = normalizeSettings(ok)
 	if err != nil {
 		t.Fatalf("custom with empty order should get defaults: %v", err)
 	}

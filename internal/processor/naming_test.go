@@ -111,16 +111,33 @@ func TestBuildNameCustomAllEmpty(t *testing.T) {
 	}
 }
 
-func TestBuildNameCustomPrefixOnly(t *testing.T) {
+func TestBuildNameCustomPrefixOnlyFallsBack(t *testing.T) {
 	rec := trainRecord()
 	rec.Departure = ""
 	cfg := NamingConfig{Preset: NamingCustom, Prefix: "2026差旅", FieldOrder: []string{"dep"}}
 	name, _, err := cfg.BuildName(rec, ".pdf", invoice.DateFieldTravel)
+	if !errors.Is(err, ErrNoNamingFields) {
+		t.Fatalf("prefix-only should fall back, got name=%q err=%v", name, err)
+	}
+}
+
+func TestBuildNamePrefixTrimmed(t *testing.T) {
+	rec := trainRecord()
+	cfg := NamingConfig{Preset: NamingReimburser, Prefix: "2026差旅---"}
+	name, _, err := cfg.BuildName(rec, ".pdf", invoice.DateFieldTravel)
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	if name != "2026差旅.pdf" {
-		t.Fatalf("name=%q", name)
+	if name != "2026差旅-张三-2026-04-15-北京南-上海虹桥.pdf" {
+		t.Fatalf("prefix not trimmed: %q", name)
+	}
+	cfg.Prefix = "---"
+	name, _, err = cfg.BuildName(rec, ".pdf", invoice.DateFieldTravel)
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if name != "张三-2026-04-15-北京南-上海虹桥.pdf" {
+		t.Fatalf("pure-dash prefix should disappear: %q", name)
 	}
 }
 
@@ -151,6 +168,8 @@ func TestFallbackFileName(t *testing.T) {
 		{"a.zip!dir/b.pdf", ".pdf", "b.pdf"},
 		{`C:\in\x.xml`, ".xml", "x.xml"},
 		{"a.zip!", ".pdf", "未命名.pdf"},
+		// 普通文件名自带 '!' 时不得截断前半段。
+		{"发票!加急.pdf", ".pdf", "发票!加急.pdf"},
 	}
 	for _, c := range cases {
 		if got := FallbackFileName(c.in, c.ext); got != c.want {

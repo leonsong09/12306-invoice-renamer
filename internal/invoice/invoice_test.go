@@ -190,6 +190,21 @@ func TestParseErrors(t *testing.T) {
 	}
 }
 
+func TestParseBytes_DidiLowercaseCurrency(t *testing.T) {
+	for _, lines := range [][]string{
+		{"滴滴出行-电子行程单", "行程日期：2026-02-20", "共 12 笔行程，合计 cny 86.40 元"},
+		{"滴滴出行-电子行程单", "行程日期：2026-02-20", "金额: rmb 86.40 元"},
+	} {
+		rec, err := ParseBytes(".pdf", testpdf.SimpleTextPDF(lines))
+		if err != nil {
+			t.Fatalf("lines=%v err: %v", lines, err)
+		}
+		if rec.Amount != "86.40" {
+			t.Fatalf("lines=%v amount=%q", lines, rec.Amount)
+		}
+	}
+}
+
 func TestParseBytes_DidiCommaAmount(t *testing.T) {
 	lines := []string{"滴滴出行-电子行程单", "行程起止日期：2026-02-20 至 2026-02-22", "共 12 笔行程，合计 1,234.50 元"}
 	rec, err := ParseBytes(".pdf", testpdf.SimpleTextPDF(lines))

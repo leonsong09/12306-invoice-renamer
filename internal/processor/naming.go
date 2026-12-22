@@ -137,6 +137,13 @@ func normalizeNamingConfig(n NamingConfig) NamingConfig {
 	}
 }
 
+// cleanPrefixPart 清理前缀：先做文件名清洗与 24 字截断，再去掉首尾连字符与空白。
+// 这样 "2026差旅-" / "2026差旅/" / "---" 都不会产生 "--" 或纯连字符文件名。
+func cleanPrefixPart(prefix string) string {
+	p := TruncateRunes(SanitizeFileNamePart(prefix), 24)
+	return strings.Trim(p, "- ")
+}
+
 // ReimburserValue 返回实际报销人：手动填写优先，12306 为空时回退乘车人。
 func (n NamingConfig) ReimburserValue(rec invoice.Record) string {
 	v := strings.TrimSpace(n.Reimburser)
@@ -159,7 +166,7 @@ func (n NamingConfig) BuildName(rec invoice.Record, ext string, dateField invoic
 			return "", "", err
 		}
 		parts := make([]string, 0, 3)
-		if p := TruncateRunes(SanitizeFileNamePart(n.Prefix), 24); p != "" {
+		if p := cleanPrefixPart(n.Prefix); p != "" {
 			parts = append(parts, p)
 		}
 		if p := n.ReimburserValue(rec); p != "" {
@@ -180,17 +187,19 @@ func (n NamingConfig) BuildName(rec invoice.Record, ext string, dateField invoic
 
 func (n NamingConfig) buildCustomName(rec invoice.Record, ext string, dateField invoice.DateField) (string, string, error) {
 	date := recordDate(rec, dateField)
-	parts := make([]string, 0, len(n.FieldOrder)+1)
-	if p := TruncateRunes(SanitizeFileNamePart(n.Prefix), 24); p != "" {
-		parts = append(parts, p)
-	}
+	parts := make([]string, 0, len(n.FieldOrder))
 	for _, key := range NormalizeFieldOrder(n.FieldOrder) {
 		if v := n.fieldValue(key, rec, date); v != "" {
 			parts = append(parts, v)
 		}
 	}
+	// 没有任何字段值时一律回退原文件名；前缀本身不能构成文件名（M3）。
 	if len(parts) == 0 {
 		return "", date, ErrNoNamingFields
+	}
+	// 前缀仅在已有字段值时拼入，并清理首尾连字符/空白（H2）。
+	if p := cleanPrefixPart(n.Prefix); p != "" {
+		parts = append([]string{p}, parts...)
 	}
 	name := strings.Join(parts, "-") + ext
 	if err := ValidateOutputFileName(name); err != nil {
@@ -319,8 +328,13 @@ func recordDate(rec invoice.Record, dateField invoice.DateField) string {
 // FallbackFileName 在自定义命名无可用字段时保留原文件名（去掉 ZIP 前缀）。
 func FallbackFileName(source, ext string) string {
 	base := source
+	// 仅当 source 是 "<zip 路径>!<成员路径>" 形式时才按最后一个 '!' 截取，
+	// 避免普通文件名自带 '!' 时被误截断。
 	if i := strings.LastIndex(base, "!"); i >= 0 {
-		base = base[i+1:]
+		head := base[:i]
+		if strings.HasSuffix(strings.ToLower(head), extZIP) {
+			base = base[i+1:]
+		}
 	}
 	base = filepath.Base(base)
 	stem := strings.TrimSuffix(base, filepath.Ext(base))

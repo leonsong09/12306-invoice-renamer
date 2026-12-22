@@ -141,8 +141,10 @@ func normalizeSettings(s settingsV1) (settingsV1, error) {
 	case "":
 		np = string(processor.NamingClassic)
 	case string(processor.NamingClassic), string(processor.NamingReimburser), string(processor.NamingCustom):
+		// 已知档位，保持不变。
 	default:
-		return settingsV1{}, fmt.Errorf("配置 namingPreset 无效: %q（可选 classic / reimburser / custom）", s.NamingPreset)
+		// 未知档位归一化为经典，避免旧配置/手改配置导致启动失败。
+		np = string(processor.NamingClassic)
 	}
 	var order []string
 	if len(s.FieldOrder) > 0 {

@@ -69,8 +69,11 @@ func TestWindowTitle(t *testing.T) {
 	defer func() { version.Version = old }()
 
 	version.Version = "dev"
-	if got, want := windowTitle(), "报销票据整理器 v0.2.x"; got != want {
+	if got, want := windowTitle(), "报销票据整理器 "+devDisplayVersion; got != want {
 		t.Errorf("dev title = %q, want %q", got, want)
+	}
+	if got, want := versionLabel(), devDisplayVersion; got != want {
+		t.Errorf("dev label = %q, want %q", got, want)
 	}
 	version.Version = "v0.2.2"
 	if got, want := windowTitle(), "报销票据整理器 v0.2.2"; got != want {

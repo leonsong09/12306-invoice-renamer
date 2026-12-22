@@ -114,8 +114,8 @@ type mainRects struct {
 	statusBar          rect
 }
 
-// computeMainLayout 计算主窗口全部几何（纯函数，可单测）：默认 680×520，最小 600×460，
-// 最大内容宽 960 居中；纵向多余空间全部给日志区（默认 140px，符合产品 A 常驻 140–180px）。
+// computeMainLayout 计算主窗口全部几何（纯函数，可单测）：默认 680×580，最小 600×540，
+// 最大内容宽 960 居中；纵向多余空间全部给日志区（默认约 128px，符合产品 A 常驻 120–180px）。
 func computeMainLayout(clientW, clientH, dpi int32) mainRects {
 	s := func(v int32) int32 { return scalePx(v, dpi) }
 	var m mainRects
@@ -296,8 +296,9 @@ func (a *app) onCreate(hwnd syscall.Handle) error {
 	}
 	a.customFieldsBtn = createOwnerButton(hwnd, idCustomFieldsBtn, "自定义字段…", btnSecondary, colCard, a.fonts.button, rectOf(0, 0, 10, 10))
 	a.startButton = createOwnerButton(hwnd, idStartButton, "开始整理", btnPrimary, colCard, a.fonts.button, rectOf(0, 0, 10, 10))
-	// 收口日期单选框的 WS_GROUP 方向键组（组界到下一个 WS_GROUP 控件为止）。
-	addWindowStyle(a.startButton, wsGroup)
+	// 收口日期单选框的 WS_GROUP 方向键组：组界到下一个 WS_GROUP 控件为止。
+	// 必须紧接在 dateIssue 之后，否则分类复选框/命名控件会被并进单选组，方向键跨控件跳出。
+	addWindowStyle(a.groupByKind, wsGroup)
 	a.aboutButton = createOwnerButton(hwnd, idAboutButton, "★ 关于与支持", btnText, colCanvas, a.fonts.button, rectOf(0, 0, 10, 10))
 	a.logEdit = createLogEdit(hwnd, idLogEdit, 0, 0, 10, 10)
 
@@ -648,10 +649,20 @@ func (a *app) ctlColor(msg uint32, hdc, ctrlHwnd uintptr) uintptr {
 			setHdcColors(hdc, fg, colSubtle)
 			return uintptr(a.brushes.subtle)
 		}
-		if h == a.inputEdit || h == a.outputEdit {
-			// 禁用后的 Edit 走 WM_CTLCOLORSTATIC
-			setHdcColors(hdc, colTextMuted, colDisabledBg)
-			return uintptr(a.brushes.disabled)
+		if h == a.inputEdit || h == a.outputEdit || h == a.reimburserEdit || h == a.prefixEdit {
+			// 禁用后的 Edit 走 WM_CTLCOLORSTATIC；四个输入框统一用画布底色，
+			// 避免处理中「灰框白底」不一致。
+			bg := colCard
+			fg := colText
+			if !isWindowEnabled(h) {
+				bg = colDisabledBg
+				fg = colTextMuted
+			}
+			setHdcColors(hdc, fg, bg)
+			if bg == colDisabledBg {
+				return uintptr(a.brushes.disabled)
+			}
+			return uintptr(a.brushes.card)
 		}
 		if isWindowEnabled(h) {
 			setHdcColors(hdc, colText, colCard)
@@ -1009,8 +1020,8 @@ func (a *app) ensureDirsForRun(hwnd syscall.Handle, cfg processor.Config) error 
 	return ensureDirExistsOrPromptCreate(hwnd, "输出目录", cfg.OutputDir)
 }
 
-func (a *app) saveSettingsFromConfig(cfg processor.Config) {
-	s := settingsV1{
+func (a *app) settingsFromConfig(cfg processor.Config) settingsV1 {
+	return settingsV1{
 		InputDir:     cfg.InputDir,
 		OutputDir:    cfg.OutputDir,
 		GroupByKind:  cfg.GroupByKind,
@@ -1020,12 +1031,24 @@ func (a *app) saveSettingsFromConfig(cfg processor.Config) {
 		Reimburser:   cfg.Naming.Reimburser,
 		FieldOrder:   cfg.Naming.FieldOrder,
 	}
-	if err := saveSettingsAtomic(a.settingsPath, s); err != nil {
+}
+
+func (a *app) saveSettingsFromConfig(cfg processor.Config) {
+	if err := saveSettingsAtomic(a.settingsPath, a.settingsFromConfig(cfg)); err != nil {
 		showErrorBox("保存设置失败", "本次设置未能保存（不影响本次整理）：\n"+a.settingsPath+"\n\n请确认程序所在文件夹可写。\n\n详细信息："+err.Error())
 	}
 }
 
 func (a *app) trySaveSettingsFromEdits(hwnd syscall.Handle) {
+	a.saveSettingsFromEdits(hwnd, true)
+}
+
+// saveSettingsFromEditsQuiet 用于关窗收尾：静默保存当前命名/目录设置，失败不弹窗阻断退出。
+func (a *app) saveSettingsFromEditsQuiet() {
+	a.saveSettingsFromEdits(0, false)
+}
+
+func (a *app) saveSettingsFromEdits(hwnd syscall.Handle, notify bool) {
 	inputDir, err := getWindowText(a.inputEdit)
 	if err != nil {
 		return
@@ -1042,7 +1065,9 @@ func (a *app) trySaveSettingsFromEdits(hwnd syscall.Handle) {
 	if err != nil {
 		return
 	}
-	a.saveSettingsFromConfig(cfg)
+	if err := saveSettingsAtomic(a.settingsPath, a.settingsFromConfig(cfg)); err != nil && notify {
+		showErrorBox("保存设置失败", "本次设置未能保存（不影响本次整理）：\n"+a.settingsPath+"\n\n请确认程序所在文件夹可写。\n\n详细信息："+err.Error())
+	}
 }
 
 // handleMainMessage 处理主窗口新增消息（由 wndProc 分发）。
