@@ -13,6 +13,16 @@ func createDefButton(parent syscall.Handle, id int, text string, x, y, w, h int3
 	return createControl("BUTTON", text, style, x, y, w, h, parent, id)
 }
 
+// addWindowStyle 给已创建控件追加窗口样式（如 WS_GROUP 用于收口键盘方向键分组）。
+func addWindowStyle(hwnd syscall.Handle, style uint32) {
+	if hwnd == 0 {
+		return
+	}
+	idx := int32(gwlStyle)
+	r1, _, _ := procGetWindowLongPtrW.Call(uintptr(hwnd), uintptr(idx))
+	procSetWindowLongPtrW.Call(uintptr(hwnd), uintptr(idx), r1|uintptr(style))
+}
+
 func createStaticEx(parent syscall.Handle, text string, x, y, w, h int32, extraStyle uint32) syscall.Handle {
 	style := uint32(wsChild|wsVisible) | extraStyle
 	return createControl("STATIC", text, style, x, y, w, h, parent, 0)

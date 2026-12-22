@@ -206,6 +206,7 @@ const (
 	dialogWindowStyle = wsOverlapped | wsCaption | wsSysMenu | wsClipChildren | wsVisible
 
 	gwlpUserData = -21
+	gwlStyle     = -16
 
 	mbIconError    = 0x00000010
 	mbOK           = 0x00000000

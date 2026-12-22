@@ -82,6 +82,8 @@ func (a *app) createDateRow(hwnd syscall.Handle, y int32) int32 {
 
 func (a *app) createStartRow(hwnd syscall.Handle, y int32) int32 {
 	a.startButton = createDefButton(hwnd, idStartButton, "开始整理", uiMargin, y, uiStartBtnW, uiStartBtnH)
+	// 收口日期单选框的 WS_GROUP 方向键组（组界到下一个 WS_GROUP 控件为止）。
+	addWindowStyle(a.startButton, wsGroup)
 	a.groupByKind = createCheckbox(hwnd, idGroupByKind, "按类型分文件夹（火车票 / 数电票 / 滴滴行程单）", uiMargin+uiStartBtnW+16, y+2, 420, uiRowH, a.startGroupByKind)
 	return y + uiStartBtnH + uiRowGap
 }
