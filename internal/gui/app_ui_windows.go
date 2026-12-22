@@ -74,7 +74,8 @@ func (a *app) createOutputRow(hwnd syscall.Handle, y int32) int32 {
 func (a *app) createDateRow(hwnd syscall.Handle, y int32) int32 {
 	createStatic(hwnd, "日期：", uiMargin, y+uiLogLabelY, uiLabelW, uiRowH)
 	radioX := uiMargin + uiLabelW + uiGapSmall
-	a.dateTravel = createRadio(hwnd, idDateTravel, "乘车/出行日期（推荐）", radioX, y, uiRadioW, uiRowH, true)
+	// 组内第一个单选框带 WS_GROUP，键盘方向键在两个日期选项间形成一组。
+	a.dateTravel = createRadioWithStyle(hwnd, idDateTravel, "乘车/出行日期（推荐）", radioX, y, uiRadioW, uiRowH, true, wsGroup)
 	a.dateIssue = createRadio(hwnd, idDateIssue, "开票日期", radioX+uiRadioW+uiRadioGap, y, uiRadioW, uiRowH, false)
 	return y + uiRowH + uiRowGap
 }

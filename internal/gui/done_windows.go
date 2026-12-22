@@ -66,6 +66,7 @@ func showDoneDialog(owner syscall.Handle, sum processor.Summary, outputDir strin
 	showWindow(hwnd)
 	updateWindow(hwnd)
 	setForegroundWindow(hwnd)
+	focusDlgItem(hwnd, idDoneOpenDir)
 }
 
 func getDoneState(hwnd syscall.Handle) *doneState {
@@ -116,8 +117,8 @@ func doneWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintpt
 			if activeDoneState == st {
 				activeDoneState = nil
 			}
-			// 兜底：异常销毁路径也恢复 owner（正常路径已在 requestClose 先启用）。
-			if st.owner != 0 {
+			// 兜底：仅在非 requestClose 路径的异常销毁时恢复 owner，避免与新开窗口争焦点。
+			if !st.closed && st.owner != 0 {
 				enableWindow(st.owner, true)
 				setForegroundWindow(st.owner)
 			}

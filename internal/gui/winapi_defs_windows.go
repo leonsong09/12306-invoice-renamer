@@ -148,6 +148,7 @@ const (
 	gaRoot = 2
 
 	wsTabStop = 0x00010000
+	wsGroup   = 0x00020000
 
 	wmCtlColorEdit   = 0x0133
 	wmCtlColorBtn    = 0x0135
@@ -174,9 +175,8 @@ const (
 	bsAutoRadioButton = 0x00000009
 	bsAutoCheckBox    = 0x00000003
 
-	ssBitmap      = 0x0000000E
-	ssCenter      = 0x00000001
-	ssCenterImage = 0x00000200
+	ssBitmap = 0x0000000E
+	ssCenter = 0x00000001
 
 	bmGetCheck = 0x00F0
 	bmSetCheck = 0x00F1
@@ -207,14 +207,12 @@ const (
 
 	gwlpUserData = -21
 
-	mbIconError       = 0x00000010
-	mbIconInformation = 0x00000040
-	mbOK              = 0x00000000
-	mbYesNo           = 0x00000004
-	mbIconQuestion    = 0x00000020
+	mbIconError    = 0x00000010
+	mbOK           = 0x00000000
+	mbYesNo        = 0x00000004
+	mbIconQuestion = 0x00000020
 
 	idYes = 6
-	idNo  = 7
 
 	bifReturnOnlyFSDirs = 0x00000001
 	bifNewDialogStyle   = 0x00000040
@@ -263,6 +261,8 @@ var (
 	procDispatchMessageW    = user32.NewProc("DispatchMessageW")
 	procIsDialogMessageW    = user32.NewProc("IsDialogMessageW")
 	procGetAncestor         = user32.NewProc("GetAncestor")
+	procGetDlgItem          = user32.NewProc("GetDlgItem")
+	procSetFocus            = user32.NewProc("SetFocus")
 	procPostQuitMessage     = user32.NewProc("PostQuitMessage")
 	procSetWindowTextW      = user32.NewProc("SetWindowTextW")
 	procGetWindowTextW      = user32.NewProc("GetWindowTextW")

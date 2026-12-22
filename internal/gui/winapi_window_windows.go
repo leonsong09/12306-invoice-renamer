@@ -90,6 +90,17 @@ func getRootWindow(hwnd syscall.Handle) syscall.Handle {
 	return syscall.Handle(r1)
 }
 
+// focusDlgItem 把键盘焦点显式交给弹窗的默认按钮（Enter/Esc 之外的 Tab 起点更可预期）。
+func focusDlgItem(parent syscall.Handle, id int) {
+	if parent == 0 {
+		return
+	}
+	ctrl, _, _ := procGetDlgItem.Call(uintptr(parent), uintptr(id))
+	if ctrl != 0 {
+		procSetFocus.Call(ctrl)
+	}
+}
+
 func postQuitMessage() {
 	procPostQuitMessage.Call(0)
 }

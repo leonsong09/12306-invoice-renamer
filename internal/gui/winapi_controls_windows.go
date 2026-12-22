@@ -92,7 +92,11 @@ func createButton(parent syscall.Handle, id int, text string, x, y, w, h int32) 
 }
 
 func createRadio(parent syscall.Handle, id int, text string, x, y, w, h int32, checked bool) syscall.Handle {
-	style := uint32(wsChild | wsVisible | wsTabStop | bsAutoRadioButton)
+	return createRadioWithStyle(parent, id, text, x, y, w, h, checked, 0)
+}
+
+func createRadioWithStyle(parent syscall.Handle, id int, text string, x, y, w, h int32, checked bool, extraStyle uint32) syscall.Handle {
+	style := uint32(wsChild|wsVisible|wsTabStop|bsAutoRadioButton) | extraStyle
 	hwnd := createControl("BUTTON", text, style, x, y, w, h, parent, id)
 	if checked {
 		sendMessage(hwnd, bmSetCheck, bstChecked, 0)

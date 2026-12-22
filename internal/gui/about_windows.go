@@ -111,6 +111,7 @@ func openAboutWindow(owner syscall.Handle) {
 	showWindow(hwnd)
 	updateWindow(hwnd)
 	setForegroundWindow(hwnd)
+	focusDlgItem(hwnd, idAboutStar)
 }
 
 func getAboutState(hwnd syscall.Handle) *aboutState {
@@ -156,8 +157,8 @@ func aboutWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintp
 			if activeAboutState == st {
 				activeAboutState = nil
 			}
-			// 兜底：异常销毁路径也确保 owner 恢复可用（正常路径已在 requestClose 先启用）。
-			if st.owner != 0 {
+			// 兜底：仅在非 requestClose 路径的异常销毁时恢复 owner，避免与新开窗口争焦点。
+			if !st.closed && st.owner != 0 {
 				enableWindow(st.owner, true)
 				setForegroundWindow(st.owner)
 			}

@@ -83,19 +83,6 @@ reimburse-cli.exe -in ... -out ... -date issue             # 12306 用开票日�
 ![关于与支持窗口（未内置打赏码时的降级形态）](docs/gui-about.png)
 
 <details>
-<summary>更多界面：处理日志与完成弹窗</summary>
-
-处理日志（OK / SKIP / ERR，约 5 行高度）：
-
-![处理日志](docs/gui-log.png)
-
-完成弹窗可一键打开输出目录：
-
-![整理完成弹窗](docs/gui-done.png)
-
-</details>
-
-<details>
 <summary>开发与发布</summary>
 
 ```powershell
