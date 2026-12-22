@@ -8,7 +8,7 @@ import (
 	"unsafe"
 )
 
-func registerMainWindowClass(className *uint16, hInstance syscall.Handle, wndProc uintptr) error {
+func registerWindowClass(className *uint16, hInstance syscall.Handle, wndProc uintptr) error {
 	cur, _, _ := procLoadCursorW.Call(0, idcArrow)
 	wc := wndClassEx{
 		cbSize:        uint32(unsafe.Sizeof(wndClassEx{})),
@@ -70,9 +70,24 @@ func messageLoop() error {
 		if r1 == 0 {
 			return nil
 		}
+		// 让顶层窗口（主窗与关于/完成弹窗）具备标准对话框键盘行为：
+		// Tab 在 WS_TABSTOP 控件间移动、Enter 触发默认按钮、Esc 发送 IDCANCEL。
+		if root := getRootWindow(m.hwnd); root != 0 {
+			if r2, _, _ := procIsDialogMessageW.Call(uintptr(root), uintptr(unsafe.Pointer(&m))); r2 != 0 {
+				continue
+			}
+		}
 		procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
 		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
 	}
+}
+
+func getRootWindow(hwnd syscall.Handle) syscall.Handle {
+	if hwnd == 0 {
+		return 0
+	}
+	r1, _, _ := procGetAncestor.Call(uintptr(hwnd), gaRoot)
+	return syscall.Handle(r1)
 }
 
 func postQuitMessage() {

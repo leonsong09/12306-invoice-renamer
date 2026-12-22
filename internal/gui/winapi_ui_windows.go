@@ -9,7 +9,7 @@ import (
 )
 
 func createDefButton(parent syscall.Handle, id int, text string, x, y, w, h int32) syscall.Handle {
-	style := uint32(wsChild | wsVisible | bsDefPushButton)
+	style := uint32(wsChild | wsVisible | wsTabStop | bsDefPushButton)
 	return createControl("BUTTON", text, style, x, y, w, h, parent, id)
 }
 
@@ -18,15 +18,10 @@ func createStaticEx(parent syscall.Handle, text string, x, y, w, h int32, extraS
 	return createControl("STATIC", text, style, x, y, w, h, parent, 0)
 }
 
-func createReadOnlyEdit(parent syscall.Handle, id int, text string, x, y, w, h int32) syscall.Handle {
-	style := uint32(wsChild | wsVisible | esLeft | esAutoHScroll | esReadOnly)
-	return createControl("EDIT", text, style, x, y, w, h, parent, id)
-}
-
 // createReadOnlyMultilineEdit 创建只读多行文本框：长路径自动折行，不截断、不可编辑。
 func createReadOnlyMultilineEdit(parent syscall.Handle, id int, text string, x, y, w, h int32) syscall.Handle {
-	style := uint32(wsChild | wsVisible | esLeft | esMultiLine | esReadOnly)
-	return createControl("EDIT", text, style, x, y, w, h, parent, id)
+	style := uint32(wsChild | wsVisible | wsTabStop | esLeft | esMultiLine | esReadOnly)
+	return createControlEx(wsExClientEdge, "EDIT", text, style, x, y, w, h, parent, id)
 }
 
 func setControlFont(hwnd syscall.Handle, font syscall.Handle) {
@@ -74,23 +69,6 @@ func setClientWindowSize(hwnd syscall.Handle, clientW, clientH int32) {
 	procMoveWindow.Call(uintptr(hwnd), uintptr(r.left), uintptr(r.top), uintptr(w), uintptr(h), 1)
 }
 
-func registerDialogClass(className *uint16, hInstance syscall.Handle, wndProc uintptr) error {
-	cur, _, _ := procLoadCursorW.Call(0, idcArrow)
-	wc := wndClassEx{
-		cbSize:        uint32(unsafe.Sizeof(wndClassEx{})),
-		lpfnWndProc:   wndProc,
-		hInstance:     hInstance,
-		hCursor:       syscall.Handle(cur),
-		hbrBackground: syscall.Handle(colorWindow + 1),
-		lpszClassName: className,
-	}
-	r1, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
-	if r1 == 0 {
-		return fmt.Errorf("RegisterClassExW failed: %w", err)
-	}
-	return nil
-}
-
 func createOwnedDialog(className *uint16, title string, style uint32, owner syscall.Handle, clientW, clientH int32, lpParam unsafe.Pointer) (syscall.Handle, error) {
 	outerW, outerH := adjustedWindowSize(clientW, clientH, style)
 	x, y := int32(120), int32(120)
@@ -99,12 +77,6 @@ func createOwnedDialog(className *uint16, title string, style uint32, owner sysc
 	if owner != 0 && r1 != 0 {
 		x = ownerRect.left + (ownerRect.right-ownerRect.left-outerW)/2
 		y = ownerRect.top + (ownerRect.bottom-ownerRect.top-outerH)/2
-	}
-	if x < 0 {
-		x = 0
-	}
-	if y < 0 {
-		y = 0
 	}
 	t, _ := syscall.UTF16PtrFromString(title)
 	r1, _, err := procCreateWindowExW.Call(
@@ -143,7 +115,29 @@ func shellOpen(target string) error {
 		swShowNormal,
 	)
 	if r1 <= 32 {
-		return fmt.Errorf("ShellExecuteW 失败: %v", callErr)
+		return fmt.Errorf("ShellExecuteW 失败 (code=%d): %v", r1, callErr)
 	}
 	return nil
+}
+
+// loadAppIcons 给顶层窗口设置与主窗口一致的运行时应用图标（大/小）。
+func loadAppIcons(hwnd syscall.Handle) (big, small syscall.Handle) {
+	if b, err := createAppIcon(iconSizeLarge); err == nil {
+		big = b
+		sendMessage(hwnd, wmSetIcon, uintptr(iconBig), uintptr(b))
+	}
+	if s, err := createAppIcon(iconSizeSmall); err == nil {
+		small = s
+		sendMessage(hwnd, wmSetIcon, uintptr(iconSmall), uintptr(s))
+	}
+	return big, small
+}
+
+func destroyAppIcons(big, small syscall.Handle) {
+	if big != 0 {
+		destroyIcon(big)
+	}
+	if small != 0 {
+		destroyIcon(small)
+	}
 }

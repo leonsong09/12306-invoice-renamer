@@ -29,6 +29,7 @@ type doneState struct {
 	fonts     []syscall.Handle
 	iconBig   syscall.Handle
 	iconSmall syscall.Handle
+	closed    bool
 }
 
 var (
@@ -47,7 +48,7 @@ func showDoneDialog(owner syscall.Handle, sum processor.Summary, outputDir strin
 	hInstance := getModuleHandle()
 	className := syscall.StringToUTF16Ptr(doneWindowClass)
 	if !doneClassReady {
-		if err := registerDialogClass(className, hInstance, doneWndProcPtr); err != nil {
+		if err := registerWindowClass(className, hInstance, doneWndProcPtr); err != nil {
 			showErrorBox("无法显示完成窗口", err.Error())
 			return
 		}
@@ -90,13 +91,19 @@ func doneWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintpt
 		return 0
 	case wmCtlColorBtn, wmCtlColorEdit, wmCtlColorStatic:
 		return handleCtlColor(wParam)
+	case dmGetDefID:
+		return defIDResult(idDoneOpenDir)
 	case wmCommand:
 		if st := getDoneState(hwnd); st != nil {
 			st.onCommand(loword(wParam))
 		}
 		return 0
 	case wmClose:
-		destroyWindow(hwnd)
+		if st := getDoneState(hwnd); st != nil {
+			st.requestClose()
+		} else {
+			destroyWindow(hwnd)
+		}
 		return 0
 	case wmDestroy:
 		if st := getDoneState(hwnd); st != nil {
@@ -104,17 +111,16 @@ func doneWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintpt
 				deleteGdiObject(font)
 			}
 			st.fonts = nil
-			if st.iconBig != 0 {
-				destroyIcon(st.iconBig)
-			}
-			if st.iconSmall != 0 {
-				destroyIcon(st.iconSmall)
-			}
+			destroyAppIcons(st.iconBig, st.iconSmall)
+			st.iconBig, st.iconSmall = 0, 0
 			if activeDoneState == st {
 				activeDoneState = nil
 			}
-			enableWindow(st.owner, true)
-			setForegroundWindow(st.owner)
+			// 兜底：异常销毁路径也恢复 owner（正常路径已在 requestClose 先启用）。
+			if st.owner != 0 {
+				enableWindow(st.owner, true)
+				setForegroundWindow(st.owner)
+			}
 		}
 		return 0
 	default:
@@ -123,14 +129,7 @@ func doneWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintpt
 }
 
 func (st *doneState) build() {
-	if big, err := createAppIcon(iconSizeLarge); err == nil {
-		st.iconBig = big
-		sendMessage(st.hwnd, wmSetIcon, uintptr(iconBig), uintptr(big))
-	}
-	if small, err := createAppIcon(iconSizeSmall); err == nil {
-		st.iconSmall = small
-		sendMessage(st.hwnd, wmSetIcon, uintptr(iconSmall), uintptr(small))
-	}
+	st.iconBig, st.iconSmall = loadAppIcons(st.hwnd)
 	titleFont := createUIFont(-17, fwBold)
 	bodyFont := createUIFont(-12, fwNormal)
 	st.fonts = append(st.fonts, titleFont, bodyFont)
@@ -157,19 +156,32 @@ func (st *doneState) build() {
 	setControlFont(closeBtn, bodyFont)
 }
 
+// requestClose 先恢复并激活 owner，再销毁弹窗，避免销毁瞬间焦点落到别的程序。
+func (st *doneState) requestClose() {
+	if st.closed {
+		return
+	}
+	st.closed = true
+	if st.owner != 0 {
+		enableWindow(st.owner, true)
+		setForegroundWindow(st.owner)
+	}
+	destroyWindow(st.hwnd)
+}
+
 func (st *doneState) onCommand(id int) {
 	switch id {
 	case idDoneOpenDir:
 		if st.outputDir == "" {
-			showErrorBox("打开输出目录失败", "输出目录为空")
+			showErrorBoxOwner(st.hwnd, "打开输出目录失败", "输出目录为空")
 			return
 		}
 		if err := shellOpen(st.outputDir); err != nil {
-			showErrorBox("打开输出目录失败", err.Error())
+			showErrorBoxOwner(st.hwnd, "打开输出目录失败", err.Error())
 			return
 		}
-		destroyWindow(st.hwnd)
-	case idDoneClose:
-		destroyWindow(st.hwnd)
+		st.requestClose()
+	case idDoneClose, idCancel:
+		st.requestClose()
 	}
 }

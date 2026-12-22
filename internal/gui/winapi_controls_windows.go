@@ -52,10 +52,14 @@ func killTimer(hwnd syscall.Handle, id uintptr) {
 }
 
 func createControl(class string, text string, style uint32, x, y, w, h int32, parent syscall.Handle, id int) syscall.Handle {
+	return createControlEx(0, class, text, style, x, y, w, h, parent, id)
+}
+
+func createControlEx(exStyle uint32, class string, text string, style uint32, x, y, w, h int32, parent syscall.Handle, id int) syscall.Handle {
 	c, _ := syscall.UTF16PtrFromString(class)
 	t, _ := syscall.UTF16PtrFromString(text)
 	hwnd, _, _ := procCreateWindowExW.Call(
-		0,
+		uintptr(exStyle),
 		uintptr(unsafe.Pointer(c)),
 		uintptr(unsafe.Pointer(t)),
 		uintptr(style),
@@ -78,17 +82,17 @@ func createStatic(parent syscall.Handle, text string, x, y, w, h int32) syscall.
 }
 
 func createEdit(parent syscall.Handle, id int, x, y, w, h int32) syscall.Handle {
-	style := uint32(wsChild | wsVisible | esLeft | esAutoHScroll)
+	style := uint32(wsChild | wsVisible | wsTabStop | esLeft | esAutoHScroll)
 	return createControl("EDIT", "", style, x, y, w, h, parent, id)
 }
 
 func createButton(parent syscall.Handle, id int, text string, x, y, w, h int32) syscall.Handle {
-	style := uint32(wsChild | wsVisible | bsPushButton)
+	style := uint32(wsChild | wsVisible | wsTabStop | bsPushButton)
 	return createControl("BUTTON", text, style, x, y, w, h, parent, id)
 }
 
 func createRadio(parent syscall.Handle, id int, text string, x, y, w, h int32, checked bool) syscall.Handle {
-	style := uint32(wsChild | wsVisible | bsAutoRadioButton)
+	style := uint32(wsChild | wsVisible | wsTabStop | bsAutoRadioButton)
 	hwnd := createControl("BUTTON", text, style, x, y, w, h, parent, id)
 	if checked {
 		sendMessage(hwnd, bmSetCheck, bstChecked, 0)
@@ -97,7 +101,7 @@ func createRadio(parent syscall.Handle, id int, text string, x, y, w, h int32, c
 }
 
 func createCheckbox(parent syscall.Handle, id int, text string, x, y, w, h int32, checked bool) syscall.Handle {
-	style := uint32(wsChild | wsVisible | bsAutoCheckBox)
+	style := uint32(wsChild | wsVisible | wsTabStop | bsAutoCheckBox)
 	hwnd := createControl("BUTTON", text, style, x, y, w, h, parent, id)
 	if checked {
 		sendMessage(hwnd, bmSetCheck, bstChecked, 0)
@@ -117,6 +121,10 @@ func isChecked(hwnd syscall.Handle) bool {
 
 func loword(v uintptr) int {
 	return int(uint16(v & 0xFFFF))
+}
+
+func hiword(v uintptr) int {
+	return int(uint16((v >> 16) & 0xFFFF))
 }
 
 func setDefaultGuiFont(hwnd syscall.Handle) {

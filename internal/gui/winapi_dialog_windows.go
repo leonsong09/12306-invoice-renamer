@@ -9,15 +9,13 @@ import (
 )
 
 func showErrorBox(title string, msg string) {
-	t, _ := syscall.UTF16PtrFromString(title)
-	m, _ := syscall.UTF16PtrFromString(msg)
-	procMessageBoxW.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), mbOK|mbIconError)
+	showErrorBoxOwner(0, title, msg)
 }
 
-func showInfoBox(title string, msg string) {
+func showErrorBoxOwner(owner syscall.Handle, title string, msg string) {
 	t, _ := syscall.UTF16PtrFromString(title)
 	m, _ := syscall.UTF16PtrFromString(msg)
-	procMessageBoxW.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), mbOK|mbIconInformation)
+	procMessageBoxW.Call(uintptr(owner), uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), mbOK|mbIconError)
 }
 
 func askYesNo(owner syscall.Handle, title string, msg string) bool {

@@ -6,7 +6,6 @@ package sponsor
 
 import (
 	"embed"
-	"io/fs"
 )
 
 //go:embed *
@@ -28,6 +27,3 @@ func Exists(name string) bool {
 	b, err := Read(name)
 	return err == nil && len(b) > 0
 }
-
-// ErrNotExist 便于调用方用 errors.Is 判断缺图。
-var ErrNotExist = fs.ErrNotExist

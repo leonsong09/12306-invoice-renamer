@@ -100,10 +100,14 @@ func (a *app) createBottomBar(hwnd syscall.Handle, y int32) {
 
 func (a *app) applyInitialPaths() {
 	if strings.TrimSpace(a.startInputDir) != "" {
+		a.suppressOutputChange = true
 		setWindowText(a.inputEdit, a.startInputDir)
+		a.suppressOutputChange = false
 	}
 	if strings.TrimSpace(a.startOutputDir) != "" {
+		a.suppressOutputChange = true
 		setWindowText(a.outputEdit, a.startOutputDir)
+		a.suppressOutputChange = false
 	}
 	if a.startGroupByKind {
 		sendMessage(a.groupByKind, bmSetCheck, bstChecked, 0)
@@ -141,40 +145,53 @@ func (a *app) onCommand(hwnd syscall.Handle, wParam uintptr) {
 // 只覆盖空值、旧版默认 output 目录或本程序之前自动填入的路径，避免冲掉用户手选目录。
 func (a *app) autoFillOutputDir(inputDir string) {
 	current, _ := getWindowText(a.outputEdit)
-	suggested, ok := suggestOutputDir(inputDir, current, a.lastAutoOutput, a.outputUserPicked)
+	suggested, ok := suggestOutputDir(inputDir, current, a.lastAutoOutput, a.defaultOutputPath, a.outputUserPicked)
 	if !ok {
 		return
 	}
+	a.suppressOutputChange = true
 	setWindowText(a.outputEdit, suggested)
+	a.suppressOutputChange = false
 	a.lastAutoOutput = suggested
 	a.outputUserPicked = false
 }
 
 // suggestOutputDir 决定选完输入目录后是否用「<输入目录>\已整理_报销票据」覆盖输出框：
 // 用户手选过输出目录时不动；当前值仍是自动值（空/上次自动/旧默认 output）时才覆盖。
-func suggestOutputDir(inputDir, currentOutput, lastAutoOutput string, userPicked bool) (string, bool) {
+func suggestOutputDir(inputDir, currentOutput, lastAutoOutput, defaultOutputPath string, userPicked bool) (string, bool) {
 	inputDir = strings.TrimSpace(inputDir)
 	if inputDir == "" || userPicked {
 		return "", false
 	}
-	if !isAutoLikeOutput(strings.TrimSpace(currentOutput), lastAutoOutput) {
+	if !isAutoLikeOutput(strings.TrimSpace(currentOutput), lastAutoOutput, defaultOutputPath) {
 		return "", false
 	}
 	return filepath.Join(inputDir, autoOutputDirName), true
 }
 
 // isAutoLikeOutput 判断当前输出目录是否仍是「自动值」：
-// 空值、上一次自动填入的路径，或 v0.2.x 旧默认的 exe 同目录 output 文件夹。
-func isAutoLikeOutput(current, lastAutoOutput string) bool {
-	cur := strings.TrimSpace(current)
+// 空值、上一次自动填入的路径、旧默认的 exe 同目录 output，或自动目录名「已整理_报销票据」。
+func isAutoLikeOutput(current, lastAutoOutput, defaultOutputPath string) bool {
+	cur := normalizeDirPath(current)
 	if cur == "" {
 		return true
 	}
-	if strings.TrimSpace(lastAutoOutput) != "" && strings.EqualFold(cur, lastAutoOutput) {
+	if last := normalizeDirPath(lastAutoOutput); last != "" && strings.EqualFold(cur, last) {
 		return true
 	}
-	base := filepath.Base(strings.TrimRight(cur, `\/`))
-	return strings.EqualFold(base, defaultOutputDirName) || strings.EqualFold(base, autoOutputDirName)
+	if def := normalizeDirPath(defaultOutputPath); def != "" && strings.EqualFold(cur, def) {
+		return true
+	}
+	base := filepath.Base(cur)
+	return strings.EqualFold(base, autoOutputDirName)
+}
+
+func normalizeDirPath(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
+	return filepath.Clean(p)
 }
 
 func (a *app) startProcessing(hwnd syscall.Handle) {

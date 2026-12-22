@@ -133,6 +133,22 @@ const (
 	wmSetIcon = 0x0080
 	wmSetFont = 0x0030
 
+	// DM_GETDEFID：IsDialogMessage 在按 Enter 时向顶层窗口查询默认按钮。
+	dmGetDefID     = 0x0400
+	dcHasDefID     = 0x534b
+	wsExClientEdge = 0x00000200
+
+	// EN_CHANGE：EDIT 文本变化通知（HIWORD(wParam)）。
+	enChange = 0x0300
+
+	// 命令 ID：Esc 经 IsDialogMessage 映射为 IDCANCEL。
+	idCancel = 2
+
+	// GetAncestor 标志：取顶层根窗口。
+	gaRoot = 2
+
+	wsTabStop = 0x00010000
+
 	wmCtlColorEdit   = 0x0133
 	wmCtlColorBtn    = 0x0135
 	wmCtlColorStatic = 0x0138
@@ -162,17 +178,12 @@ const (
 	ssCenter      = 0x00000001
 	ssCenterImage = 0x00000200
 
-	wsBorder = 0x00800000
-
 	bmGetCheck = 0x00F0
 	bmSetCheck = 0x00F1
-	bmClick    = 0x00F5
 	bstChecked = 0x0001
 
-	stmSetImage    = 0x0172
-	imageBitmap    = 0
-	imageIcon      = 1
-	lrDefaultColor = 0x00000000
+	stmSetImage = 0x0172
+	imageBitmap = 0
 
 	emSetSel      = 0x00B1
 	emReplaceSel  = 0x00C2
@@ -185,7 +196,6 @@ const (
 	fwNormal = 400
 	fwBold   = 700
 
-	fontCharsetChinese   = 134
 	defaultCharset       = 1
 	outDefaultPrecision  = 0
 	clipDefaultPrecision = 0
@@ -251,6 +261,8 @@ var (
 	procGetMessageW         = user32.NewProc("GetMessageW")
 	procTranslateMessage    = user32.NewProc("TranslateMessage")
 	procDispatchMessageW    = user32.NewProc("DispatchMessageW")
+	procIsDialogMessageW    = user32.NewProc("IsDialogMessageW")
+	procGetAncestor         = user32.NewProc("GetAncestor")
 	procPostQuitMessage     = user32.NewProc("PostQuitMessage")
 	procSetWindowTextW      = user32.NewProc("SetWindowTextW")
 	procGetWindowTextW      = user32.NewProc("GetWindowTextW")

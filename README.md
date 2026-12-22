@@ -65,17 +65,35 @@ reimburse-cli.exe -in ... -out ... -date issue             # 12306 用开票日�
 
 - 到 [GitHub 仓库](https://github.com/leonsong09/12306-invoice-renamer) 点个 **Star**，或推荐给同样被报销折磨的同事
 - 有 bug 或想要的票据格式，提 Issue 告诉我
-- 请作者喝杯咖啡（完全自愿，不影响任何功能）：
+- 请作者喝杯咖啡（完全自愿，不影响任何功能）：微信 / 支付宝收款码将在作者提供后放到
+  `docs/sponsor/wechat.png`、`docs/sponsor/alipay.png`（当前仓库**不含**任何二维码图片）；
+  图片就位前 README 不显示占位图，程序内「关于与支持」窗口同样自动降级为纯文字，不会裂图。
 
+<!--
+打赏码图片就位后，取消下面注释即可在 GitHub 展示（建议图片自带白边、宽度 200）：
 <p align="center">
   <img src="docs/sponsor/wechat.png" width="200" alt="微信赞赏码">
   &nbsp;&nbsp;&nbsp;
   <img src="docs/sponsor/alipay.png" width="200" alt="支付宝收款码">
 </p>
+-->
 
-程序内右下角「关于与支持」提供同样的 Star 入口与打赏码；打赏码图片缺失时自动降级为文字提示（不裂图、不崩溃）：
+程序内右下角「关于与支持」提供同样的 Star 入口与打赏码；打赏码缺失或损坏时自动降级为文字提示（不裂图、不崩溃）：
 
-![关于与支持窗口](docs/gui-about.png)
+![关于与支持窗口（未内置打赏码时的降级形态）](docs/gui-about.png)
+
+<details>
+<summary>更多界面：处理日志与完成弹窗</summary>
+
+处理日志（OK / SKIP / ERR，约 5 行高度）：
+
+![处理日志](docs/gui-log.png)
+
+完成弹窗可一键打开输出目录：
+
+![整理完成弹窗](docs/gui-done.png)
+
+</details>
 
 <details>
 <summary>开发与发布</summary>

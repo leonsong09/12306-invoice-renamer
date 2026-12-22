@@ -5,6 +5,7 @@ package gui
 import (
 	"TrainTicketsTool/internal/processor"
 	"TrainTicketsTool/internal/version"
+	"path/filepath"
 	"syscall"
 	"unsafe"
 )
@@ -14,7 +15,9 @@ const (
 
 	repoURL     = "https://github.com/leonsong09/12306-invoice-renamer"
 	repoStarURL = repoURL
-	authorName  = "leonsong09"
+
+	// devDisplayVersion 是本地 dev 构建（version.Version=="dev"）时标题展示的版本线。
+	devDisplayVersion = "v0.2.x"
 
 	timerID          = 1
 	uiPollIntervalMs = 100
@@ -24,13 +27,18 @@ const (
 	wmCreateFailed = ^uintptr(0)
 )
 
-// windowTitle 返回主窗口标题：发布版带版本号，本地 dev 构建统一显示 v0.2.x。
+// windowTitle 返回主窗口标题：发布版带注入的版本号，本地 dev 构建显示当前版本线。
 func windowTitle() string {
 	v := version.Version
 	if v == "" || v == "dev" {
-		v = "v0.2.x"
+		v = devDisplayVersion
 	}
 	return appTitlePrefix + " " + v
+}
+
+// defIDResult 构造 DM_GETDEFID 返回值：低字=默认按钮 ID，高字=DC_HASDEFID。
+func defIDResult(id int) uintptr {
+	return uintptr(id) | uintptr(dcHasDefID)<<16
 }
 
 const (
@@ -70,9 +78,11 @@ type app struct {
 	logEdit      syscall.Handle
 	aboutButton  syscall.Handle
 
-	outputUserPicked bool
-	lastAutoOutput   string
-	lastOutputDir    string
+	outputUserPicked     bool
+	suppressOutputChange bool
+	lastAutoOutput       string
+	defaultOutputPath    string
+	lastOutputDir        string
 
 	worker *worker
 }
@@ -89,12 +99,13 @@ type workerDone struct {
 
 func newApp(paths startPaths) *app {
 	return &app{
-		startInputDir:    paths.inputDir,
-		startOutputDir:   paths.outputDir,
-		startGroupByKind: paths.groupByKind,
-		startDateField:   paths.dateField,
-		settingsPath:     paths.settingsPath,
-		firstRun:         paths.firstRun,
+		startInputDir:     paths.inputDir,
+		startOutputDir:    paths.outputDir,
+		startGroupByKind:  paths.groupByKind,
+		startDateField:    paths.dateField,
+		settingsPath:      paths.settingsPath,
+		firstRun:          paths.firstRun,
+		defaultOutputPath: filepath.Join(filepath.Dir(paths.settingsPath), defaultOutputDirName),
 	}
 }
 
@@ -108,7 +119,7 @@ func (a *app) run() error {
 	hInstance := getModuleHandle()
 	windowProc := syscall.NewCallback(wndProc)
 
-	if err := registerMainWindowClass(className, hInstance, windowProc); err != nil {
+	if err := registerWindowClass(className, hInstance, windowProc); err != nil {
 		return err
 	}
 
@@ -148,8 +159,18 @@ func wndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 		if a == nil {
 			return defWindowProc(hwnd, msg, wParam, lParam)
 		}
+		if loword(wParam) == idCancel {
+			// 主窗不响应 Esc 关闭，避免误退出。
+			return 0
+		}
+		// 输出目录被手动键入时，视为用户自选，后续不再自动覆盖。
+		if loword(wParam) == idOutputEdit && hiword(wParam) == enChange && !a.suppressOutputChange {
+			a.outputUserPicked = true
+		}
 		a.onCommand(hwnd, wParam)
 		return 0
+	case dmGetDefID:
+		return defIDResult(idStartButton)
 	case wmTimer:
 		a := getApp(hwnd)
 		if a == nil {

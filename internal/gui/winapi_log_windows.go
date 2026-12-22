@@ -51,11 +51,3 @@ func disableControls(a *app, disabled bool) {
 	enableWindow(a.startButton, enable)
 	enableWindow(a.aboutButton, enable)
 }
-
-func setFixedWindowSize(hwnd syscall.Handle, w int32, h int32) {
-	var r rect
-	procGetWindowRect.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&r)))
-	x := r.left
-	y := r.top
-	procMoveWindow.Call(uintptr(hwnd), uintptr(x), uintptr(y), uintptr(w), uintptr(h), 1)
-}

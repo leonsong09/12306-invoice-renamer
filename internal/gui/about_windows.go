@@ -12,22 +12,34 @@ const (
 	aboutWindowClass = "InvoiceGuiAboutWindow"
 	aboutWindowTitle = "关于与支持"
 
-	aboutClientW int32 = 440
-	aboutQRSize  int32 = 180
-	aboutMargin  int32 = 24
+	aboutClientW   int32 = 440
+	aboutQRSize    int32 = 180
+	aboutMargin    int32 = 24
+	aboutHNoQR     int32 = 252
+	aboutHWithQR   int32 = 438
+	aboutQRTop     int32 = 148
+	aboutCaptionY  int32 = 332
+	aboutBottomGap int32 = 46
 
 	idAboutStar  = 2001
 	idAboutHome  = 2002
 	idAboutClose = 2003
 )
 
+type aboutSlot struct {
+	name    string
+	caption string
+	bmp     syscall.Handle
+}
+
 type aboutState struct {
 	owner     syscall.Handle
 	hwnd      syscall.Handle
-	bitmaps   []syscall.Handle
+	slots     []aboutSlot
 	fonts     []syscall.Handle
 	iconBig   syscall.Handle
 	iconSmall syscall.Handle
+	closed    bool
 }
 
 var (
@@ -36,15 +48,35 @@ var (
 	activeAboutState *aboutState
 )
 
-func aboutHasImages() bool {
-	return sponsor.Exists(sponsor.WeChatFile) || sponsor.Exists(sponsor.AliPayFile)
+func aboutSponsorDefs() []struct{ name, caption string } {
+	return []struct{ name, caption string }{
+		{sponsor.WeChatFile, "微信赞赏码"},
+		{sponsor.AliPayFile, "支付宝收款码"},
+	}
 }
 
-func aboutClientHeight() int32 {
-	if aboutHasImages() {
-		return 438
+// loadSponsorSlots 读取并解码可用的打赏码位图；缺失或损坏的图片直接跳过（降级为纯文字）。
+func loadSponsorSlots() []aboutSlot {
+	var slots []aboutSlot
+	for _, d := range aboutSponsorDefs() {
+		data, err := sponsor.Read(d.name)
+		if err != nil || len(data) == 0 {
+			continue
+		}
+		bmp, err := pngToHBITMAP(data, aboutQRSize)
+		if err != nil {
+			continue
+		}
+		slots = append(slots, aboutSlot{name: d.name, caption: d.caption, bmp: bmp})
 	}
-	return 262
+	return slots
+}
+
+func (st *aboutState) clientHeight() int32 {
+	if len(st.slots) > 0 {
+		return aboutHWithQR
+	}
+	return aboutHNoQR
 }
 
 // openAboutWindow 打开「关于与支持」小窗；主窗口在关闭前不可操作。
@@ -57,16 +89,20 @@ func openAboutWindow(owner syscall.Handle) {
 	hInstance := getModuleHandle()
 	className := syscall.StringToUTF16Ptr(aboutWindowClass)
 	if !aboutClassReady {
-		if err := registerDialogClass(className, hInstance, aboutWndProcPtr); err != nil {
+		if err := registerWindowClass(className, hInstance, aboutWndProcPtr); err != nil {
 			showErrorBox("无法打开关于窗口", err.Error())
 			return
 		}
 		aboutClassReady = true
 	}
 
-	st := &aboutState{owner: owner}
-	hwnd, err := createOwnedDialog(className, aboutWindowTitle, dialogWindowStyle, owner, aboutClientW, aboutClientHeight(), unsafe.Pointer(st))
+	st := &aboutState{owner: owner, slots: loadSponsorSlots()}
+	clientH := st.clientHeight()
+	hwnd, err := createOwnedDialog(className, aboutWindowTitle, dialogWindowStyle, owner, aboutClientW, clientH, unsafe.Pointer(st))
 	if err != nil {
+		for _, s := range st.slots {
+			deleteGdiObject(s.bmp)
+		}
 		showErrorBox("无法打开关于窗口", err.Error())
 		return
 	}
@@ -100,13 +136,19 @@ func aboutWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintp
 		return 0
 	case wmCtlColorBtn, wmCtlColorEdit, wmCtlColorStatic:
 		return handleCtlColor(wParam)
+	case dmGetDefID:
+		return defIDResult(idAboutStar)
 	case wmCommand:
 		if st := getAboutState(hwnd); st != nil {
 			st.onCommand(loword(wParam))
 		}
 		return 0
 	case wmClose:
-		destroyWindow(hwnd)
+		if st := getAboutState(hwnd); st != nil {
+			st.requestClose()
+		} else {
+			destroyWindow(hwnd)
+		}
 		return 0
 	case wmDestroy:
 		if st := getAboutState(hwnd); st != nil {
@@ -114,8 +156,11 @@ func aboutWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintp
 			if activeAboutState == st {
 				activeAboutState = nil
 			}
-			enableWindow(st.owner, true)
-			setForegroundWindow(st.owner)
+			// 兜底：异常销毁路径也确保 owner 恢复可用（正常路径已在 requestClose 先启用）。
+			if st.owner != 0 {
+				enableWindow(st.owner, true)
+				setForegroundWindow(st.owner)
+			}
 		}
 		return 0
 	default:
@@ -123,15 +168,21 @@ func aboutWndProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintp
 	}
 }
 
+// requestClose 先恢复并激活 owner，再销毁弹窗，避免销毁瞬间焦点落到别的程序。
+func (st *aboutState) requestClose() {
+	if st.closed {
+		return
+	}
+	st.closed = true
+	if st.owner != 0 {
+		enableWindow(st.owner, true)
+		setForegroundWindow(st.owner)
+	}
+	destroyWindow(st.hwnd)
+}
+
 func (st *aboutState) build() {
-	if big, err := createAppIcon(iconSizeLarge); err == nil {
-		st.iconBig = big
-		sendMessage(st.hwnd, wmSetIcon, uintptr(iconBig), uintptr(big))
-	}
-	if small, err := createAppIcon(iconSizeSmall); err == nil {
-		st.iconSmall = small
-		sendMessage(st.hwnd, wmSetIcon, uintptr(iconSmall), uintptr(small))
-	}
+	st.iconBig, st.iconSmall = loadAppIcons(st.hwnd)
 	titleFont := createUIFont(-18, fwBold)
 	bodyFont := createUIFont(-12, fwNormal)
 	st.fonts = append(st.fonts, titleFont, bodyFont)
@@ -148,69 +199,69 @@ func (st *aboutState) build() {
 	hint := createStaticEx(st.hwnd, "如果它帮你省下了整理票据的时间，欢迎扫码请作者喝杯咖啡", aboutMargin, 120, aboutClientW-aboutMargin*2, 18, ssCenter)
 	setControlFont(hint, bodyFont)
 
-	hasWechat := st.addSponsorSlot(sponsor.WeChatFile, "微信赞赏码", 30)
-	hasAlipay := st.addSponsorSlot(sponsor.AliPayFile, "支付宝收款码", 230)
-	if !hasWechat && !hasAlipay {
-		note := createStaticEx(st.hwnd, "打赏码暂未内置；\r\n欢迎先点上方 Star 支持作者。", aboutMargin, 150, aboutClientW-aboutMargin*2, 44, ssCenter|ssCenterImage)
+	if len(st.slots) > 0 {
+		xs := aboutSlotXs(len(st.slots))
+		for i, slot := range st.slots {
+			st.addSponsorSlot(slot, xs[i], bodyFont)
+		}
+	} else {
+		note := createStaticEx(st.hwnd, "打赏码暂未内置；\r\n欢迎先点上方 Star 支持作者。", aboutMargin, 150, aboutClientW-aboutMargin*2, 44, ssCenter)
 		setControlFont(note, bodyFont)
 	}
 
-	home := createButton(st.hwnd, idAboutHome, "项目主页", aboutMargin, aboutClientHeight()-46, 120, 30)
+	btnY := st.clientHeight() - aboutBottomGap
+	home := createButton(st.hwnd, idAboutHome, "项目主页", aboutMargin, btnY, 120, 30)
 	setControlFont(home, bodyFont)
-	closeBtn := createButton(st.hwnd, idAboutClose, "关闭", aboutClientW-aboutMargin-120, aboutClientHeight()-46, 120, 30)
+	closeBtn := createButton(st.hwnd, idAboutClose, "关闭", aboutClientW-aboutMargin-120, btnY, 120, 30)
 	setControlFont(closeBtn, bodyFont)
 }
 
-// addSponsorSlot 创建二维码图位；图片缺失时返回 false 且不建控件（由调用方降级提示）。
-func (st *aboutState) addSponsorSlot(name string, caption string, x int32) bool {
-	data, err := sponsor.Read(name)
-	if err != nil || len(data) == 0 {
-		return false
+// aboutSlotXs 返回各二维码图位的 x：单图居中；双图左右对称（左右边距 30，间距 20）。
+func aboutSlotXs(n int) []int32 {
+	if n <= 1 {
+		return []int32{(aboutClientW - aboutQRSize) / 2}
 	}
-	bmp, err := pngToHBITMAP(data, aboutQRSize)
-	if err != nil {
-		return false
+	total := int32(n)*aboutQRSize + int32(n-1)*20
+	start := (aboutClientW - total) / 2
+	xs := make([]int32, n)
+	for i := range xs {
+		xs[i] = start + int32(i)*(aboutQRSize+20)
 	}
-	st.bitmaps = append(st.bitmaps, bmp)
+	return xs
+}
 
-	img := createControl("STATIC", "", uint32(wsChild|wsVisible|ssBitmap), x, 148, aboutQRSize, aboutQRSize, st.hwnd, 0)
-	sendMessage(img, stmSetImage, imageBitmap, uintptr(bmp))
+func (st *aboutState) addSponsorSlot(slot aboutSlot, x int32, bodyFont syscall.Handle) {
+	img := createControl("STATIC", "", uint32(wsChild|wsVisible|ssBitmap), x, aboutQRTop, aboutQRSize, aboutQRSize, st.hwnd, 0)
+	sendMessage(img, stmSetImage, imageBitmap, uintptr(slot.bmp))
 
-	label := createStaticEx(st.hwnd, caption, x, 334, aboutQRSize, 18, ssCenter)
-	if len(st.fonts) > 1 {
-		setControlFont(label, st.fonts[1])
-	}
-	return true
+	label := createStaticEx(st.hwnd, slot.caption, x, aboutCaptionY, aboutQRSize, 18, ssCenter)
+	setControlFont(label, bodyFont)
 }
 
 func (st *aboutState) onCommand(id int) {
 	switch id {
 	case idAboutStar:
 		if err := shellOpen(repoStarURL); err != nil {
-			showErrorBox("打开浏览器失败", err.Error())
+			showErrorBoxOwner(st.hwnd, "打开浏览器失败", err.Error())
 		}
 	case idAboutHome:
 		if err := shellOpen(repoURL); err != nil {
-			showErrorBox("打开浏览器失败", err.Error())
+			showErrorBoxOwner(st.hwnd, "打开浏览器失败", err.Error())
 		}
-	case idAboutClose:
-		destroyWindow(st.hwnd)
+	case idAboutClose, idCancel:
+		st.requestClose()
 	}
 }
 
 func (st *aboutState) cleanup() {
-	for _, bmp := range st.bitmaps {
-		deleteGdiObject(bmp)
+	for _, s := range st.slots {
+		deleteGdiObject(s.bmp)
 	}
+	st.slots = nil
 	for _, font := range st.fonts {
 		deleteGdiObject(font)
 	}
-	if st.iconBig != 0 {
-		destroyIcon(st.iconBig)
-	}
-	if st.iconSmall != 0 {
-		destroyIcon(st.iconSmall)
-	}
-	st.bitmaps = nil
 	st.fonts = nil
+	destroyAppIcons(st.iconBig, st.iconSmall)
+	st.iconBig, st.iconSmall = 0, 0
 }
