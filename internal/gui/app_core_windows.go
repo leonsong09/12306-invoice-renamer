@@ -4,12 +4,17 @@ package gui
 
 import (
 	"TrainTicketsTool/internal/processor"
+	"TrainTicketsTool/internal/version"
 	"syscall"
 	"unsafe"
 )
 
 const (
-	appTitle = "报销票据整理器 - 作者：leonsong09"
+	appTitlePrefix = "报销票据整理器"
+
+	repoURL     = "https://github.com/leonsong09/12306-invoice-renamer"
+	repoStarURL = repoURL
+	authorName  = "leonsong09"
 
 	timerID          = 1
 	uiPollIntervalMs = 100
@@ -18,6 +23,15 @@ const (
 
 	wmCreateFailed = ^uintptr(0)
 )
+
+// windowTitle 返回主窗口标题：发布版带版本号，本地 dev 构建统一显示 v0.2.x。
+func windowTitle() string {
+	v := version.Version
+	if v == "" || v == "dev" {
+		v = "v0.2.x"
+	}
+	return appTitlePrefix + " " + v
+}
 
 const (
 	idInputEdit    = 1001
@@ -29,6 +43,7 @@ const (
 	idStartButton  = 1007
 	idLogEdit      = 1008
 	idGroupByKind  = 1009
+	idAboutButton  = 1010
 )
 
 type app struct {
@@ -53,6 +68,11 @@ type app struct {
 	groupByKind  syscall.Handle
 	startButton  syscall.Handle
 	logEdit      syscall.Handle
+	aboutButton  syscall.Handle
+
+	outputUserPicked bool
+	lastAutoOutput   string
+	lastOutputDir    string
 
 	worker *worker
 }

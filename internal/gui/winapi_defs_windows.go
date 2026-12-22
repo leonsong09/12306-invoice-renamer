@@ -108,12 +108,27 @@ type iconInfo struct {
 	hbmColor syscall.Handle
 }
 
+type bitmapInfoHeader struct {
+	biSize          uint32
+	biWidth         int32
+	biHeight        int32
+	biPlanes        uint16
+	biBitCount      uint16
+	biCompression   uint32
+	biSizeImage     uint32
+	biXPelsPerMeter int32
+	biYPelsPerMeter int32
+	biClrUsed       uint32
+	biClrImportant  uint32
+}
+
 const (
 	wmNCCreate = 0x0081
 	wmCreate   = 0x0001
 	wmCommand  = 0x0111
 	wmTimer    = 0x0113
 	wmDestroy  = 0x0002
+	wmClose    = 0x0010
 
 	wmSetIcon = 0x0080
 	wmSetFont = 0x0030
@@ -139,18 +154,46 @@ const (
 	wsVScroll = 0x00200000
 
 	bsPushButton      = 0x00000000
+	bsDefPushButton   = 0x00000001
 	bsAutoRadioButton = 0x00000009
 	bsAutoCheckBox    = 0x00000003
 
+	ssBitmap      = 0x0000000E
+	ssCenter      = 0x00000001
+	ssCenterImage = 0x00000200
+
+	wsBorder = 0x00800000
+
 	bmGetCheck = 0x00F0
 	bmSetCheck = 0x00F1
+	bmClick    = 0x00F5
 	bstChecked = 0x0001
+
+	stmSetImage    = 0x0172
+	imageBitmap    = 0
+	imageIcon      = 1
+	lrDefaultColor = 0x00000000
 
 	emSetSel      = 0x00B1
 	emReplaceSel  = 0x00C2
 	emScrollCaret = 0x00B7
 
 	swShow = 5
+
+	swShowNormal = 1
+
+	fwNormal = 400
+	fwBold   = 700
+
+	fontCharsetChinese   = 134
+	defaultCharset       = 1
+	outDefaultPrecision  = 0
+	clipDefaultPrecision = 0
+	clearTypeQuality     = 5
+
+	biRGB = 0
+
+	dialogWindowStyle = wsOverlapped | wsCaption | wsSysMenu | wsClipChildren | wsVisible
 
 	gwlpUserData = -21
 
@@ -200,38 +243,42 @@ var (
 )
 
 var (
-	procRegisterClassExW   = user32.NewProc("RegisterClassExW")
-	procCreateWindowExW    = user32.NewProc("CreateWindowExW")
-	procDefWindowProcW     = user32.NewProc("DefWindowProcW")
-	procShowWindow         = user32.NewProc("ShowWindow")
-	procUpdateWindow       = user32.NewProc("UpdateWindow")
-	procGetMessageW        = user32.NewProc("GetMessageW")
-	procTranslateMessage   = user32.NewProc("TranslateMessage")
-	procDispatchMessageW   = user32.NewProc("DispatchMessageW")
-	procPostQuitMessage    = user32.NewProc("PostQuitMessage")
-	procSetWindowTextW     = user32.NewProc("SetWindowTextW")
-	procGetWindowTextW     = user32.NewProc("GetWindowTextW")
-	procGetWindowTextLenW  = user32.NewProc("GetWindowTextLengthW")
-	procSendMessageW       = user32.NewProc("SendMessageW")
-	procEnableWindow       = user32.NewProc("EnableWindow")
-	procSetTimer           = user32.NewProc("SetTimer")
-	procKillTimer          = user32.NewProc("KillTimer")
-	procMessageBoxW        = user32.NewProc("MessageBoxW")
-	procSetWindowLongPtrW  = user32.NewProc("SetWindowLongPtrW")
-	procGetWindowLongPtrW  = user32.NewProc("GetWindowLongPtrW")
-	procGetWindowRect      = user32.NewProc("GetWindowRect")
-	procMoveWindow         = user32.NewProc("MoveWindow")
-	procLoadCursorW        = user32.NewProc("LoadCursorW")
-	procDestroyIcon        = user32.NewProc("DestroyIcon")
-	procGetSysColor        = user32.NewProc("GetSysColor")
-	procGetSysColorBrush   = user32.NewProc("GetSysColorBrush")
-	procCreateIconIndirect = user32.NewProc("CreateIconIndirect")
+	procRegisterClassExW    = user32.NewProc("RegisterClassExW")
+	procCreateWindowExW     = user32.NewProc("CreateWindowExW")
+	procDefWindowProcW      = user32.NewProc("DefWindowProcW")
+	procShowWindow          = user32.NewProc("ShowWindow")
+	procUpdateWindow        = user32.NewProc("UpdateWindow")
+	procGetMessageW         = user32.NewProc("GetMessageW")
+	procTranslateMessage    = user32.NewProc("TranslateMessage")
+	procDispatchMessageW    = user32.NewProc("DispatchMessageW")
+	procPostQuitMessage     = user32.NewProc("PostQuitMessage")
+	procSetWindowTextW      = user32.NewProc("SetWindowTextW")
+	procGetWindowTextW      = user32.NewProc("GetWindowTextW")
+	procGetWindowTextLenW   = user32.NewProc("GetWindowTextLengthW")
+	procSendMessageW        = user32.NewProc("SendMessageW")
+	procEnableWindow        = user32.NewProc("EnableWindow")
+	procSetTimer            = user32.NewProc("SetTimer")
+	procKillTimer           = user32.NewProc("KillTimer")
+	procMessageBoxW         = user32.NewProc("MessageBoxW")
+	procSetWindowLongPtrW   = user32.NewProc("SetWindowLongPtrW")
+	procGetWindowLongPtrW   = user32.NewProc("GetWindowLongPtrW")
+	procGetWindowRect       = user32.NewProc("GetWindowRect")
+	procMoveWindow          = user32.NewProc("MoveWindow")
+	procLoadCursorW         = user32.NewProc("LoadCursorW")
+	procDestroyIcon         = user32.NewProc("DestroyIcon")
+	procGetSysColor         = user32.NewProc("GetSysColor")
+	procGetSysColorBrush    = user32.NewProc("GetSysColorBrush")
+	procCreateIconIndirect  = user32.NewProc("CreateIconIndirect")
+	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
+	procAdjustWindowRectEx  = user32.NewProc("AdjustWindowRectEx")
+	procDestroyWindow       = user32.NewProc("DestroyWindow")
 
 	procGetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
 	procMoveFileExW      = kernel32.NewProc("MoveFileExW")
 
 	procSHBrowseForFolderW   = shell32.NewProc("SHBrowseForFolderW")
 	procSHGetPathFromIDListW = shell32.NewProc("SHGetPathFromIDListW")
+	procShellExecuteW        = shell32.NewProc("ShellExecuteW")
 
 	procCoInitializeEx = ole32.NewProc("CoInitializeEx")
 	procCoUninitialize = ole32.NewProc("CoUninitialize")
@@ -243,4 +290,5 @@ var (
 	procDeleteObject     = gdi32.NewProc("DeleteObject")
 	procSetBkColor       = gdi32.NewProc("SetBkColor")
 	procSetTextColor     = gdi32.NewProc("SetTextColor")
+	procCreateFontW      = gdi32.NewProc("CreateFontW")
 )

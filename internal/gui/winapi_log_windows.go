@@ -49,6 +49,7 @@ func disableControls(a *app, disabled bool) {
 	enableWindow(a.dateIssue, enable)
 	enableWindow(a.groupByKind, enable)
 	enableWindow(a.startButton, enable)
+	enableWindow(a.aboutButton, enable)
 }
 
 func setFixedWindowSize(hwnd syscall.Handle, w int32, h int32) {

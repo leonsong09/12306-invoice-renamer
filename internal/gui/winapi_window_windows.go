@@ -26,7 +26,7 @@ func registerMainWindowClass(className *uint16, hInstance syscall.Handle, wndPro
 }
 
 func createMainWindow(className *uint16, hInstance syscall.Handle, lpParam unsafe.Pointer) (syscall.Handle, error) {
-	title := syscall.StringToUTF16Ptr(appTitle)
+	title := syscall.StringToUTF16Ptr(windowTitle())
 	hwnd, _, err := procCreateWindowExW.Call(
 		0,
 		uintptr(unsafe.Pointer(className)),
